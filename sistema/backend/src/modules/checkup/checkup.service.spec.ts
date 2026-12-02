@@ -1,6 +1,31 @@
-import { CheckupService, looksRaw } from './checkup.service'
+import { CheckupService, looksRaw, sitemapCoverage } from './checkup.service'
 
 describe('check-up diario', () => {
+  describe('cobertura do sitemap', () => {
+    const loc = (path: string) => `<url><loc>https://mercado.antenorefilhos.com.br${path}</loc></url>`
+    const xml = (n: number) => ['/', '/adega', '/mercado?cat=a', '/receitas/x', ...Array.from({ length: n }, (_, i) => `/p/item-${i}`)].map(loc).join('')
+    const ativos = (sempre: number, nunca: number) => [
+      ...Array.from({ length: sempre }, (_, i) => ({ erpProductId: i + 1, syncOption: 'SEMPRE' })),
+      ...Array.from({ length: nunca }, (_, i) => ({ erpProductId: 10_000 + i, syncOption: 'NUNCA' })),
+    ]
+
+    // 02/12/2026: o sitemap exclui NUNCA de proposito e o alerta contava todos os ativos.
+    it('produto NUNCA fora do sitemap nao e falha', () => {
+      const c = sitemapCoverage(xml(1985), ativos(1985, 291))
+      expect(c).toMatchObject({ productUrls: 1985, expected: 1985, ok: true })
+    })
+
+    it('produto de venda que sumiu do sitemap continua alertando', () => {
+      expect(sitemapCoverage(xml(1500), ativos(1985, 291)).ok).toBe(false)
+    })
+
+    it('URLs de categoria e receita nao cobrem falta de produto', () => {
+      const c = sitemapCoverage(xml(10), ativos(100, 0))
+      expect(c.urls).toBe(14)
+      expect(c.ok).toBe(false)
+    })
+  })
+
   it('reconhece nome cru do ERP e ignora sigla/marca AeF', () => {
     expect(looksRaw('CERVEJA PILSEN ANTARCTICA LATA 473ML 12un')).toBe(true)
     expect(looksRaw('Cerveja Pilsen Antarctica Lata 473ml Pack 12 Unidades')).toBe(false)

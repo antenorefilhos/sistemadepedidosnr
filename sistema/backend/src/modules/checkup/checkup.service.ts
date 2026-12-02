@@ -26,6 +26,19 @@ const SIGLAS = new Set(['AEF', 'UHT', 'IPA', 'APA', 'PET', 'KIDS', 'ZERO', 'MAX'
 export const looksRaw = (name: string) =>
   name.split(/\s+/).filter((w) => /^[A-ZÀ-Ú]{4,}$/.test(w) && !SIGLAS.has(w)).length >= 2
 
+/**
+ * Cobertura do sitemap. O `buildSitemap` tira de proposito o produto NUNCA (a API o
+ * retirou do site), entao o esperado exclui esses; contar todos os ativos dava falso
+ * alarme em 02/12/2026 (2033 URLs contra 2276 ativos, sendo 291 NUNCA). A comparacao
+ * e so com URLs de produto: categorias, receitas e paginas fixas nao entram na conta.
+ */
+export function sitemapCoverage(xml: string, active: { erpProductId: number | null; syncOption: string | null }[]) {
+  const urls = (xml.match(/<url>/g) || []).length
+  const productUrls = (xml.match(/<loc>[^<]*\/(?:p|produto)\/[^<]*<\/loc>/g) || []).length
+  const expected = active.filter((p) => p.erpProductId && p.syncOption !== 'NUNCA').length
+  return { urls, productUrls, expected, ok: productUrls >= expected * 0.9 }
+}
+
 @Injectable()
 export class CheckupService {
   /** Ultimo resultado, para o rodape do painel do admin (em memoria; some a cada deploy). */
@@ -135,14 +148,13 @@ export class CheckupService {
     await run('Google (sitemap e página de produto)', async () => {
       const site = String(process.env.FRONTEND_URL || '').replace(/\/+$/, '')
       const xml = await (await fetch(`${site}/sitemap.xml`)).text()
-      const urls = (xml.match(/<url>/g) || []).length
-      const withErp = active.filter((p) => p.erpProductId).length
+      const cover = sitemapCoverage(xml, active)
       const firstProduct = (xml.match(/<loc>([^<]*\/p\/[^<]*)<\/loc>/) || [])[1]
       const page = firstProduct ? await fetch(firstProduct) : null
       const html = page ? await page.text() : ''
       const pageOk = Boolean(page?.ok && /og:title/.test(html) && /application\/ld\+json/.test(html))
-      const ok = urls >= withErp * 0.9 && pageOk
-      return { ok, detail: `sitemap com ${urls} URLs (${withErp} produtos ativos); página de produto ${pageOk ? 'ok' : 'SEM conteúdo para o Google'}` }
+      const ok = cover.ok && pageOk
+      return { ok, detail: `sitemap com ${cover.productUrls} URLs de produto (${cover.expected} produtos no site, ${cover.urls} URLs no total); página de produto ${pageOk ? 'ok' : 'SEM conteúdo para o Google'}` }
     })
 
     // 7) Compre-junto: cesta do PDV respondendo.
