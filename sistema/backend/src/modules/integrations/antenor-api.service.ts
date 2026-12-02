@@ -685,6 +685,29 @@ export class AntenorApiService {
     return data
   }
 
+  /**
+   * "Voltar ao site" (API v1.37.0, 02/12/2026): fixa de forma duravel um produto que o
+   * mostruario tirou por giro lento (ex.: vinho pela ADEGA_GIRO_LENTO) e que a loja ainda
+   * tem. Vale como ESTOQUE (so com saldo no ERP) ate `ate` (AAAA-MM-DD, inclusive; maximo
+   * hoje + 90); depois volta a regra normal. Preco e saldo vem ao vivo do feed. A recusa
+   * (inativo, regra de taxa/sacola, excluido do e-commerce) volta como 4xx com
+   * `{ ok: false, codigo, mensagem }`; quem chama traduz com `motivoDaRecusa`.
+   */
+  async voltarAoSite(params: { cdProduto: number; usuario: string; ate: string; motivo: string }): Promise<{ ate: string; estoqueERP?: number; noSiteAgora?: boolean }> {
+    const { data } = await this.cliente.post('/api/ecommerce/mostruario/voltar-ao-site', { ...params, loja: this.loja })
+    return data
+  }
+
+  async desfazerVoltarAoSite(cdProduto: number): Promise<void> {
+    await this.cliente.delete('/api/ecommerce/mostruario/voltar-ao-site', { data: { cdProduto, loja: this.loja } })
+  }
+
+  /** So os que valem hoje. `ate` e o ultimo dia; o produto volta a regra normal no dia seguinte. */
+  async listarVoltarAoSite(): Promise<Array<{ cdProduto: number; ate: string; usuario?: string; motivo?: string; criadoEm?: string }>> {
+    const { data } = await this.cliente.get('/api/ecommerce/mostruario/voltar-ao-site', { params: { loja: this.loja } })
+    return Array.isArray(data?.produtos) ? data.produtos : []
+  }
+
   async recalcularMostruario(filialId: number): Promise<unknown> {
     const { data } = await this.cliente.post('/api/ecommerce/mostruario/recalcular', null, { params: { filialId } })
     return data

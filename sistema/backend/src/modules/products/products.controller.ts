@@ -130,6 +130,25 @@ export class ProductsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
+  @Post('admin/:id/return-to-site')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Voltar para o site: fixa por 30/60/90 dias um produto que a API tirou por giro lento' })
+  returnToSite(@Param('id') id: string, @Body() body: { days?: number }, @Req() req: TenantContextRequest) {
+    const user = req.user as { id?: string; name?: string; email?: string } | undefined
+    return this.productsService.returnToSite(id, body?.days, { id: user?.id, name: user?.name, email: user?.email })
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Delete('admin/:id/return-to-site')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Desfaz o "voltar para o site": o produto volta a seguir a regra normal da API' })
+  undoReturnToSite(@Param('id') id: string, @Req() req: TenantContextRequest) {
+    return this.productsService.undoReturnToSite(id, { id: (req.user as { id?: string } | undefined)?.id })
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   @Get('admin/mercadological-tree')
   @ApiBearerAuth()
   @ApiOperation({

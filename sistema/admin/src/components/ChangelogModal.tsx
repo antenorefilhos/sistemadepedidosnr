@@ -14,6 +14,15 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.27.0',
+    date: '02/12/2026',
+    title: 'Voltar para o Site',
+    highlights: [
+      { type: 'feat', description: 'Produto que saiu do site por falta de venda recente, mas que a loja ainda tem (um espumante de giro lento, por exemplo), agora tem o botão "Voltar para o site" na tela do produto, com prazo de 30, 60 ou 90 dias. Ele aparece enquanto houver saldo no ERP, com preço e saldo sempre atuais, e passado o prazo volta à regra normal. Dá para desfazer a qualquer hora.' },
+      { type: 'fix', description: 'O aviso diário de conferência do Google deixou de reclamar do mapa do site (sitemap) por causa dos produtos que a API tirou de propósito.' },
+    ],
+  },
+  {
     version: '1.26.2',
     date: '14/11/2026',
     title: 'Modo Escuro Liberado',

@@ -929,6 +929,10 @@ export interface CatalogProduct {
   onPromo: boolean
   status: 'ON' | 'OFF' | 'HIDDEN' | 'INACTIVE'
   reason: string | null
+  /** "Voltar para o site": a API fixou o produto até `until` (inclusive, AAAA-MM-DD). */
+  returnedToSite: { until: string; backToNormalOn: string; by: string | null } | null
+  /** A API tirou o produto por giro lento e dá para trazê-lo de volta. */
+  canReturnToSite: boolean
   updatedAt: string
 }
 export interface CatalogResponse {
@@ -996,6 +1000,9 @@ export const productsAPI = {
       wineProfile?: Record<string, unknown> | null
     },
   ) => api.patch(`/products/admin/${id}/site`, data),
+  returnToSite: (id: string, days: 30 | 60 | 90) =>
+    api.post<{ ok: true; until: string; backToNormalOn: string; stockInErp: number | null; onSiteNow: boolean | null }>(`/products/admin/${id}/return-to-site`, { days }),
+  undoReturnToSite: (id: string) => api.delete(`/products/admin/${id}/return-to-site`),
   createAdmin: (data: ProductPayload) => api.post('/products/admin', data),
   create: (data: ProductPayload) => api.post('/products', data),
   update: (id: string, data: Partial<ProductPayload>) => api.put(`/products/${id}`, data),

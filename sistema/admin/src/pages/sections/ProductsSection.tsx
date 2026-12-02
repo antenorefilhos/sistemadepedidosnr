@@ -71,6 +71,7 @@ function Status({ p }: { p: CatalogProduct }) {
     <span className="inline-flex items-center gap-1.5 text-xs text-gray-600">
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
       {p.status === 'ON' ? (p.siteVisibility === 'SEMPRE' ? 'No site · sempre à venda' : 'No site') : p.reason}
+      {p.returnedToSite ? ` · de volta até ${dayBR(p.returnedToSite.until)}` : ''}
       {p.saleWeekdays?.length ? ` · só ${saleDaysShort(p.saleWeekdays)}` : ''}
     </span>
   )
@@ -547,6 +548,76 @@ function Photo({ ean, slot, name }: { ean: string; slot: '1' | '2'; name: string
 
 type Visibility = 'ERP' | 'SEMPRE' | 'OCULTO'
 
+const dayBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
+
+/**
+ * "Voltar para o site" (02/12/2026): a API tira do catálogo o produto sem venda recente
+ * (ex.: espumante de giro lento) mesmo que a loja ainda o tenha. Aqui o lojista o traz de
+ * volta por 30/60/90 dias; passado o prazo vale a regra normal. Aparece só quando a API
+ * aceita o produto (ausente do catálogo ou marcado "sem venda recente"). O produto entra
+ * só enquanto houver saldo no ERP, com preço e saldo ao vivo.
+ */
+function ReturnToSiteBox({ p, onDone }: { p: CatalogProduct; onDone: () => void }) {
+  const [busy, setBusy] = useState<number | 'undo' | null>(null)
+  const [error, setError] = useState('')
+  if (!p.returnedToSite && !p.canReturnToSite) return null
+
+  const run = async (key: number | 'undo', action: () => Promise<unknown>, fallback: string) => {
+    setBusy(key)
+    setError('')
+    try {
+      await action()
+      onDone()
+    } catch (e) {
+      setError(getApiErrorMessage(e, fallback))
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="mt-3 rounded-xl border border-black/[0.08] bg-gray-50 p-3">
+      {p.returnedToSite ? (
+        <>
+          <p className="text-sm text-gray-900">Trazido de volta ao site até {dayBR(p.returnedToSite.until)}</p>
+          <p className="mt-1 text-xs text-gray-500">
+            Aparece enquanto houver saldo no ERP, com preço e saldo ao vivo. Em {dayBR(p.returnedToSite.backToNormalOn)} volta à regra normal da API
+            {p.status === 'OFF' ? ' (agora está sem saldo no ERP, então só aparece quando repor)' : ''}.
+          </p>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => run('undo', () => productsAPI.undoReturnToSite(p.id), 'Não foi possível desfazer.')}
+            className="mt-2 rounded-lg px-3 py-1.5 text-sm text-gray-700 ring-1 ring-black/[0.12] hover:bg-white disabled:opacity-40"
+          >
+            {busy === 'undo' ? 'Desfazendo…' : 'Desfazer'}
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-gray-900">Voltar para o site</p>
+          <p className="mt-1 text-xs text-gray-500">
+            A API tirou este produto por falta de venda recente. Se a loja ainda tem, traga de volta: ele aparece enquanto houver saldo no ERP, com preço e saldo ao vivo. Passado o prazo, volta à regra normal.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {([30, 60, 90] as const).map((days) => (
+              <button
+                key={days}
+                type="button"
+                disabled={busy !== null}
+                onClick={() => run(days, () => productsAPI.returnToSite(p.id, days), 'Não foi possível trazer de volta.')}
+                className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm text-white disabled:opacity-40"
+              >
+                {busy === days ? 'Enviando…' : `${days} dias`}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {error && <p className="mt-2 text-xs text-rose-700">{error}</p>}
+    </div>
+  )
+}
+
 const WEEK: Array<[number, string]> = [[0, 'Dom'], [1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb']]
 
 // Ficha do vinho (03/10/2026): o que aparece em "Sobre este vinho" na loja e
@@ -639,7 +710,7 @@ function ProductPanel({
     SEMPRE: p.erpActive
       ? 'Fica à venda mesmo sem estoque no ERP. Se faltar, o separador troca ou avisa o cliente.'
       : p.erpMissingSince
-        ? 'Fora do catálogo que a API manda (sem mix da loja e sem venda recente no caixa): continua fora até voltar a vir nele.'
+        ? 'Fora do catálogo que a API manda (sem mix da loja e sem venda recente no caixa): continua fora até voltar a vir nele. Para a loja que ainda tem o produto, use "Voltar para o site" acima.'
         : 'Inativo no ERP: continua fora até ser reativado lá (o PDV não fatura produto inativo).',
     OCULTO: 'Some do site, da busca e das vitrines na hora, mesmo ativo e com estoque no ERP.',
   }
@@ -730,6 +801,8 @@ function ProductPanel({
           <section>
             <h4 className="text-[11px] font-medium uppercase tracking-wide text-gray-500">No site</h4>
             <p className="mt-1 text-xs text-gray-500">Vale só para o site e o sync do ERP respeita.</p>
+
+            <ReturnToSiteBox p={p} onDone={onSaved} />
 
             <div className="mt-3">
               <span className="text-xs text-gray-500">Visibilidade</span>

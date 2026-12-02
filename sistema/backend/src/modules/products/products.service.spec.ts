@@ -79,6 +79,9 @@ const mockAntenorApiService = {
   syncProducts: jest.fn(),
   fetchRecentChanges: jest.fn().mockResolvedValue([]),
   getMostruarioProdutosSalvos: jest.fn().mockResolvedValue([]),
+  voltarAoSite: jest.fn(),
+  desfazerVoltarAoSite: jest.fn(),
+  listarVoltarAoSite: jest.fn().mockResolvedValue([]),
 };
 const mockAuditLogService = { log: jest.fn() };
 const mockProductSearchService = {
@@ -1052,6 +1055,63 @@ describe('ProductsService', () => {
   // JON-33 (Auditoria 360): webhook produto.alterado manda 1 POST por
   // produto -- uma rajada de N mudancas no ERP não pode virar N syncs quase
   // simultaneos.
+  describe('returnToSite (botao "Voltar para o site", 02/12/2026)', () => {
+    const admin = { id: 'adm-1', name: 'Jonathan' };
+    const recusa = (status: number, data: unknown) =>
+      Object.assign(new Error('recusado'), { isAxiosError: true, response: { status, data } });
+
+    beforeEach(() => {
+      mockAntenorApiService.voltarAoSite.mockReset();
+      mockAntenorApiService.desfazerVoltarAoSite.mockReset();
+      mockPrismaService.product.findUnique.mockResolvedValue({ id: 'p1', name: 'Chandon', erpProductId: 3582 });
+      jest.spyOn(service, 'syncRecentFromERP').mockResolvedValue({ success: true } as any);
+    });
+
+    it('manda a API fixar o produto pelo prazo escolhido e puxa o sync na hora', async () => {
+      mockAntenorApiService.voltarAoSite.mockResolvedValue({ ate: '2027-01-01', estoqueERP: 5, noSiteAgora: true });
+
+      const r = await service.returnToSite('p1', 30, admin);
+
+      expect(mockAntenorApiService.voltarAoSite).toHaveBeenCalledWith(
+        expect.objectContaining({ cdProduto: 3582, usuario: 'Jonathan', ate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
+      );
+      expect(r).toMatchObject({ ok: true, until: '2027-01-01', backToNormalOn: '2027-01-02', stockInErp: 5 });
+      expect(mockAuditLogService.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'PRODUCT_RETURN_TO_SITE', entityId: 'p1' }));
+      expect(service.syncRecentFromERP).toHaveBeenCalled();
+    });
+
+    it('so aceita 30, 60 ou 90 dias (e 30 por padrao)', async () => {
+      await expect(service.returnToSite('p1', 7, admin)).rejects.toThrow(/Prazo invalido/);
+      expect(mockAntenorApiService.voltarAoSite).not.toHaveBeenCalled();
+
+      mockAntenorApiService.voltarAoSite.mockResolvedValue({ ate: '2027-01-01' });
+      await service.returnToSite('p1', undefined, admin);
+      expect(mockAntenorApiService.voltarAoSite).toHaveBeenCalledTimes(1);
+    });
+
+    it('mostra o motivo da recusa da API (ex.: inativo no ERP)', async () => {
+      mockAntenorApiService.voltarAoSite.mockRejectedValue(recusa(422, { ok: false, codigo: 'INATIVO_ERP', mensagem: 'Produto inativo no ERP.' }));
+      await expect(service.returnToSite('p1', 30, admin)).rejects.toThrow('Produto inativo no ERP.');
+      expect(mockAuditLogService.log).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'PRODUCT_RETURN_TO_SITE' }));
+    });
+
+    it('API fora do ar: erro claro, sem registrar como feito', async () => {
+      mockAntenorApiService.voltarAoSite.mockRejectedValue(new Error('timeout'));
+      await expect(service.returnToSite('p1', 30, admin)).rejects.toThrow(/nao respondeu/);
+    });
+
+    it('produto sem codigo no ERP nao vai para a API', async () => {
+      mockPrismaService.product.findUnique.mockResolvedValue({ id: 'p1', name: 'Manual', erpProductId: null });
+      await expect(service.returnToSite('p1', 30, admin)).rejects.toThrow(/nao tem codigo no ERP/);
+      expect(mockAntenorApiService.voltarAoSite).not.toHaveBeenCalled();
+    });
+
+    it('desfazer: 404 da API (ja tinha vencido) conta como feito', async () => {
+      mockAntenorApiService.desfazerVoltarAoSite.mockRejectedValue(recusa(404, { codigo: 'NAO_ESTA_NO_SITE_PELA_LOJA' }));
+      await expect(service.undoReturnToSite('p1', { id: 'adm-1' })).resolves.toEqual({ ok: true });
+    });
+  });
+
   describe('scheduleWebhookProductSync (JON-33)', () => {
     beforeEach(() => {
       jest.useFakeTimers();

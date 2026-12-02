@@ -29,6 +29,8 @@ import { eansWithPhoto, photoVersion } from '../../common/product-photos'
 import { notOfferedCategoryCodes } from '../../common/not-offered-categories'
 import { resolveEffectiveFractional, type FractionalSource } from '../../common/fractional.util'
 import { buildCategoryAgeVerificationFlags, productRequiresAgeVerification } from '../../common/age-verification'
+import { cached, invalidateCached } from '../../common/memory-cache'
+import { RETURN_TO_SITE_DAYS, brtDatePlus, dayAfter, motivoDaRecusa } from '../../common/return-to-site'
 
 // Categorias que combinam com cada categoria no "compre junto" (ordem = prioridade).
 const COMPLEMENTARY_CATEGORIES: Record<string, string[]> = {
@@ -1668,6 +1670,93 @@ export class ProductsService {
   }
 
   /**
+   * Produtos que o admin fez voltar ao site (rota duravel da API, v1.37.0), por
+   * cdProduto. A fonte da verdade e a API; aqui so se le, com cache curto. Se a API
+   * nao responder, devolve vazio: a tela do catalogo nao pode cair por causa disso.
+   */
+  private async returnedToSiteMap() {
+    try {
+      const list = await cached('products:voltar-ao-site', 30_000, () => this.antenorApiService.listarVoltarAoSite())
+      return new Map(list.map((i) => [i.cdProduto, i]))
+    } catch (error) {
+      this.logger.warn(`Nao foi possivel ler a lista de "voltar ao site" da AntenorApi (${(error as Error).message})`)
+      return new Map<number, { cdProduto: number; ate: string; usuario?: string; motivo?: string }>()
+    }
+  }
+
+  /**
+   * "Voltar para o site" (02/12/2026): produto que o mostruario da API tirou por giro
+   * lento, mas que a loja ainda tem. A API fixa o produto por `days` dias (vale como
+   * ESTOQUE: so aparece com saldo no ERP) e o sync traz preco e saldo ao vivo; nao
+   * mexemos no cadastro local, entao nao ha preco velho.
+   */
+  async returnToSite(id: string, days: number | undefined, admin: { id?: string; name?: string; email?: string }) {
+    const period = days ?? 30
+    if (!(RETURN_TO_SITE_DAYS as readonly number[]).includes(period)) {
+      throw new BadRequestException(`Prazo invalido: escolha ${RETURN_TO_SITE_DAYS.join(', ')} dias.`)
+    }
+    const product = await this.prisma.product.findUnique({ where: { id }, select: { id: true, name: true, erpProductId: true } })
+    if (!product) throw new NotFoundException('Produto nao encontrado.')
+    if (!product.erpProductId) throw new BadRequestException('Este produto nao tem codigo no ERP, entao nao da para trazer de volta pela API.')
+
+    const usuario = admin.name || admin.email || admin.id || 'admin'
+    let result: Awaited<ReturnType<AntenorApiService['voltarAoSite']>>
+    try {
+      result = await this.antenorApiService.voltarAoSite({
+        cdProduto: product.erpProductId,
+        usuario,
+        ate: brtDatePlus(period),
+        motivo: 'Voltar para o site (admin)',
+      })
+    } catch (error) {
+      const motivo = motivoDaRecusa(error)
+      if (motivo) throw new BadRequestException(motivo)
+      this.logger.error(`Falha ao chamar voltar-ao-site da AntenorApi para o produto ${product.erpProductId}`, (error as Error).stack)
+      throw new BadRequestException('A API da loja nao respondeu. Tente de novo em alguns minutos.')
+    }
+    invalidateCached('products:voltar-ao-site')
+    await this.auditLogService.log({
+      action: 'PRODUCT_RETURN_TO_SITE',
+      entity: 'PRODUCT',
+      entityId: id,
+      adminId: admin.id,
+      changes: { days: period, until: result.ate, estoqueERP: result.estoqueERP ?? null },
+    })
+    // O produto entra no /alterados na hora; puxa agora em vez de esperar o sync de hora em hora.
+    // Em segundo plano: se falhar ou ja houver sync em curso, o proximo horario resolve.
+    void this.syncRecentFromERP(2).catch((e) => this.logger.warn(`Sync apos voltar-ao-site falhou (${(e as Error).message})`))
+    return {
+      ok: true,
+      until: result.ate,
+      backToNormalOn: dayAfter(result.ate),
+      stockInErp: result.estoqueERP ?? null,
+      onSiteNow: result.noSiteAgora ?? null,
+    }
+  }
+
+  async undoReturnToSite(id: string, admin: { id?: string }) {
+    const product = await this.prisma.product.findUnique({ where: { id }, select: { id: true, erpProductId: true } })
+    if (!product) throw new NotFoundException('Produto nao encontrado.')
+    if (!product.erpProductId) throw new BadRequestException('Este produto nao tem codigo no ERP.')
+    try {
+      await this.antenorApiService.desfazerVoltarAoSite(product.erpProductId)
+    } catch (error) {
+      // 404 NAO_ESTA_NO_SITE_PELA_LOJA: ja nao estava forcado (venceu ou outro admin desfez).
+      const status = (error as { response?: { status?: number } })?.response?.status
+      if (status !== 404) {
+        const motivo = motivoDaRecusa(error)
+        if (motivo) throw new BadRequestException(motivo)
+        this.logger.error(`Falha ao desfazer voltar-ao-site da AntenorApi para o produto ${product.erpProductId}`, (error as Error).stack)
+        throw new BadRequestException('A API da loja nao respondeu. Tente de novo em alguns minutos.')
+      }
+    }
+    invalidateCached('products:voltar-ao-site')
+    await this.auditLogService.log({ action: 'PRODUCT_RETURN_TO_SITE_UNDO', entity: 'PRODUCT', entityId: id, adminId: admin.id, changes: {} })
+    void this.syncRecentFromERP(2).catch((e) => this.logger.warn(`Sync apos desfazer voltar-ao-site falhou (${(e as Error).message})`))
+    return { ok: true }
+  }
+
+  /**
    * "Ocultar até" (16/10/2026): reverte sozinho os produtos cujo prazo venceu,
    * sem depender do sync do ERP (incremental só olha produto que o ERP mudou
    * -- um produto so escondido por aqui pode nunca aparecer nele; o completo
@@ -1800,6 +1889,7 @@ export class ProductsService {
       rows.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0))
     }
     const uncategorizedSet = new Set(uncategorized)
+    const returnedMap = await this.returnedToSiteMap()
     const data = rows.map((p) => {
       const categoryId = categoryByEan.get(p.ean) || null
       const erpSync = p.erpSyncOption || p.syncOption
@@ -1833,8 +1923,18 @@ export class ProductsService {
       } else {
         status = 'ON'
       }
+      // "Voltar para o site": forcado agora pela API (ate quando) ou elegivel ao botao. O botao so
+      // vale onde a API tirou o produto por giro lento: ausente do feed (erpMissingSince) ou
+      // marcado NUNCA pelo mostruario. Inativo no ERP, oculto por voce e "sem estoque" ficam de fora.
+      const forced = p.erpProductId != null ? returnedMap.get(p.erpProductId) : undefined
+      const canReturnToSite =
+        !forced &&
+        p.erpProductId != null &&
+        ((status === 'INACTIVE' && p.erpMissingSince != null) || (status === 'OFF' && p.syncOption === 'NUNCA'))
       return {
         ...p,
+        returnedToSite: forced ? { until: forced.ate, backToNormalOn: dayAfter(forced.ate), by: forced.usuario ?? null } : null,
+        canReturnToSite,
         displayName: p.titleMask || p.name,
         hasPhoto: withPhoto.has(p.ean),
         photoVersion: withPhoto.has(p.ean) ? photoVersion(p.ean) : null,
