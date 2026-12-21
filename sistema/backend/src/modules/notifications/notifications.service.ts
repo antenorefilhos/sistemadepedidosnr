@@ -35,6 +35,11 @@ export interface CreateNotificationDto {
   source?: 'MANUAL' | 'AUTO' | 'SCHEDULED' | 'ORDER' | 'CART' | 'ENCARTE'
 }
 
+/** Destino guardado na linha (sem ?n=). A home ('/') e o padrao do push, nao um destino: fica sem link. */
+function storedUrl(base: string) {
+  return base && base !== '/' ? base : undefined
+}
+
 /** Destino do clique com ?n=<id>: o site registra a abertura (ver POST :id/opened). */
 function withNotificationId(url: string, id: string) {
   return `${url}${url.includes('?') ? '&' : '?'}n=${encodeURIComponent(id)}`
@@ -100,6 +105,10 @@ export class NotificationsService {
       if (!dto.imageUrl) dto.imageUrl = banner.desktopImageUrl || undefined
     }
 
+    // O destino e resolvido ANTES de gravar: o sininho abre o mesmo lugar que o
+    // push (ate 04/12/2026 so o push levava ao produto; clicar no sininho so
+    // marcava como lida, porque a linha nao guardava o destino).
+    const base = dto.url || urlDoBanner || (await this.productUrl(dto.productId))
     const notification = await this.prisma.notification.create({
       data: {
         type: dto.type,
@@ -108,12 +117,12 @@ export class NotificationsService {
         customerId: dto.customerId,
         imageUrl: dto.imageUrl,
         productId: dto.productId,
+        url: storedUrl(base),
         source: dto.source || (dto.type === 'ORDER_UPDATE' ? 'ORDER' : 'MANUAL'),
       },
     })
 
     if (notification.customerId) {
-      const base = dto.url || urlDoBanner || (await this.productUrl(notification.productId))
       await this.pushNotificationService.sendNotification(notification.customerId, {
         title: notification.title,
         body: notification.body,
@@ -162,6 +171,7 @@ export class NotificationsService {
       title: personal ? personalize(dto.title, nameOf.get(customerId)) : dto.title,
       body: personal ? personalize(dto.body, nameOf.get(customerId)) : dto.body,
     }))
+    const url = dto.url || urlDoBanner || (await this.productUrl(dto.productId))
     await this.prisma.notification.createMany({
       data: rows.map((row) => ({
         id: row.id,
@@ -171,12 +181,12 @@ export class NotificationsService {
         customerId: row.customerId,
         imageUrl,
         productId: dto.productId,
+        url: storedUrl(url),
         batchId,
         source: dto.source || 'MANUAL',
       })),
     })
 
-    const url = dto.url || urlDoBanner || (await this.productUrl(dto.productId))
     await Promise.all(
       rows.map((row) =>
         this.pushNotificationService.sendNotification(row.customerId, {
@@ -307,11 +317,23 @@ export class NotificationsService {
   }
 
   async findByCustomer(customerId: string, limit = 50) {
-    return this.prisma.notification.findMany({
+    const rows = await this.prisma.notification.findMany({
       where: { customerId, hiddenAt: null },
       orderBy: { createdAt: 'desc' },
       take: Math.min(limit, 200),
     })
+
+    // Avisos gravados antes da coluna `url` (04/12/2026) so tem o produto:
+    // resolve o endereco do produto aqui, em uma consulta so, para o clique no
+    // sininho abrir o mesmo lugar que o push abriu.
+    const semUrl = rows.filter((n) => !n.url && n.productId)
+    if (semUrl.length === 0) return rows
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: [...new Set(semUrl.map((n) => n.productId as string))] } },
+      select: { id: true, name: true, erpProductId: true },
+    })
+    const pathById = new Map(products.map((p) => [p.id, productPath(p)]))
+    return rows.map((n) => (!n.url && n.productId && pathById.has(n.productId) ? { ...n, url: pathById.get(n.productId)! } : n))
   }
 
   async markAsRead(notificationId: string) {

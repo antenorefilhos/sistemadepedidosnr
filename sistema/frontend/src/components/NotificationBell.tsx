@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { AlertCircle, Bell, BellRing, Check, X } from 'lucide-react'
 import { useNotifications } from '../hooks/useNotifications'
+import { notificationTarget } from '../utils/notificationTarget'
 import { Button } from './ui/button'
 import { surfaceClasses } from './ui/surface'
 import { cn } from '../lib/cn'
@@ -20,6 +22,17 @@ export default function NotificationBell() {
     isSubscribingToPush,
   } = useNotifications()
   const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
+  // Clicar no aviso abre o destino dele (produto, encarte, pedido...), igual ao
+  // toque no push do navegador. Sem destino, so marca como lida.
+  const openNotification = (notif: { id: string; read: boolean; url?: string | null }) => {
+    if (!notif.read) markAsRead(notif.id)
+    const target = notificationTarget(notif.url, window.location.origin)
+    if (!target) return
+    setOpen(false)
+    if (target.external) window.location.assign(target.href)
+    else navigate(target.href)
+  }
   // O sino nao fica sempre no canto (na conta, o "Sair" vem depois dele):
   // alinhar o painel a direita do sino cortava a esquerda no celular. Mede ao
   // abrir e posiciona o painel dentro da tela, com 12px de margem.
@@ -158,9 +171,7 @@ export default function NotificationBell() {
                       'px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors',
                       notif.read ? 'opacity-70' : 'bg-blue-50',
                     )}
-                    onClick={() => {
-                      if (!notif.read) markAsRead(notif.id)
-                    }}
+                    onClick={() => openNotification(notif)}
                   >
                     <div className="font-semibold text-sm text-gray-800">{notif.title}</div>
                     <div className="text-xs text-gray-600 mt-1">{notif.body}</div>

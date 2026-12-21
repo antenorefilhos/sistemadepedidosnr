@@ -2207,6 +2207,10 @@ model Notification {
   customerId String?
   imageUrl   String?
   productId  String?
+  // 04/12/2026: destino do clique (produto, banner, encarte...), o mesmo que o
+  // push abre. Sem isso o sininho so marcava como lida e nao levava a lugar
+  // nenhum. Nulo = sem destino proprio (so marca como lida).
+  url        String?
   read       Boolean  @default(false)
   // 29/09/2026: clique no push (?n=<id> na URL) e o lote de envio. Sem isso nao
   // dava para medir resultado nem agrupar disparos com precisao.

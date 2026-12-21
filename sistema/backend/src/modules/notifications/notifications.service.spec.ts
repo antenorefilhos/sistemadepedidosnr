@@ -45,7 +45,7 @@ describe('NotificationsService', () => {
       },
       brandConfig: { findUnique: jest.fn().mockResolvedValue(null) },
       autoOfferSettings: { findUnique: jest.fn().mockResolvedValue({ minDiscount: 15 }) },
-      product: { findUnique: jest.fn() },
+      product: { findUnique: jest.fn(), findMany: jest.fn() },
       promotionCampaign: { updateMany: jest.fn() },
       cartSnapshot: { findUnique: jest.fn() },
     }
@@ -99,6 +99,33 @@ describe('NotificationsService', () => {
       body: 'Confira as ofertas no mercado.',
       customerId: 'customer-1',
     })
+  })
+
+  it('grava o destino do produto na notificacao: o sininho abre o mesmo lugar que o push', async () => {
+    const { service, prisma, pushNotificationService } = makeService()
+    prisma.product.findUnique.mockResolvedValue({ id: 'prod-1', name: 'Espumante Chandon Brut 750ml', erpProductId: 3582 })
+
+    await service.create({ type: 'PROMO', title: 'Oferta', body: 'Chandon em oferta', customerId: 'customer-1', productId: 'prod-1' })
+
+    const { data } = prisma.notification.create.mock.calls[0][0]
+    expect(data.url).toMatch(/^\/p\/.*3582$/)
+    expect(pushNotificationService.sendNotification).toHaveBeenCalledWith('customer-1', expect.objectContaining({ url: `${data.url}?n=notif-1` }))
+  })
+
+  it('findByCustomer: aviso antigo (sem url) com produto ganha o endereco do produto', async () => {
+    const { service, prisma } = makeService()
+    prisma.notification.findMany.mockResolvedValue([
+      { id: 'n1', productId: 'prod-1', url: null },
+      { id: 'n2', productId: null, url: null },
+      { id: 'n3', productId: 'prod-1', url: '/encarte/9' },
+    ])
+    prisma.product.findMany.mockResolvedValue([{ id: 'prod-1', name: 'Espumante Chandon Brut 750ml', erpProductId: 3582 }])
+
+    const rows = await service.findByCustomer('customer-1')
+
+    expect(rows[0].url).toMatch(/^\/p\/.*3582$/)
+    expect(rows[1].url).toBeNull()
+    expect(rows[2].url).toBe('/encarte/9')
   })
 
   it('mudanca de status manda UM push so (sino e push usam o mesmo titulo/corpo)', async () => {

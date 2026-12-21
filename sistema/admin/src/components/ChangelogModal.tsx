@@ -14,6 +14,14 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.27.1',
+    date: '04/12/2026',
+    title: 'Sininho da Loja Abre o Produto',
+    highlights: [
+      { type: 'fix', description: 'Na loja, ao tocar numa notificação dentro do sininho, o cliente agora vai direto para o produto (ou encarte, ou pedido) do aviso, igual ao toque na notificação do navegador. Antes ela só ficava marcada como lida.' },
+    ],
+  },
+  {
     version: '1.27.0',
     date: '02/12/2026',
     title: 'Voltar para o Site',

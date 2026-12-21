@@ -519,6 +519,8 @@ export interface Notification {
   title: string
   body: string
   customerId?: string
+  /** Destino do clique no sininho (o mesmo do push); nulo = so marca como lida. */
+  url?: string | null
   read: boolean
   createdAt: string
 }
