@@ -323,17 +323,25 @@ export class NotificationsService {
       take: Math.min(limit, 200),
     })
 
-    // Avisos gravados antes da coluna `url` (04/12/2026) so tem o produto:
-    // resolve o endereco do produto aqui, em uma consulta so, para o clique no
-    // sininho abrir o mesmo lugar que o push abriu.
+    // Avisos gravados antes da coluna `url` (04/12/2026) nao tem destino: o
+    // push abria o produto (promocao) ou /minha-conta (status de pedido).
+    // Resolve aqui, em uma consulta so, para o clique no sininho abrir o mesmo
+    // lugar que o push abriu.
     const semUrl = rows.filter((n) => !n.url && n.productId)
-    if (semUrl.length === 0) return rows
-    const products = await this.prisma.product.findMany({
-      where: { id: { in: [...new Set(semUrl.map((n) => n.productId as string))] } },
-      select: { id: true, name: true, erpProductId: true },
+    const pathById = new Map<string, string>()
+    if (semUrl.length > 0) {
+      const products = await this.prisma.product.findMany({
+        where: { id: { in: [...new Set(semUrl.map((n) => n.productId as string))] } },
+        select: { id: true, name: true, erpProductId: true },
+      })
+      for (const p of products) pathById.set(p.id, productPath(p))
+    }
+    return rows.map((n) => {
+      if (n.url) return n
+      if (n.productId && pathById.has(n.productId)) return { ...n, url: pathById.get(n.productId)! }
+      if (n.type === 'ORDER_UPDATE') return { ...n, url: '/minha-conta' }
+      return n
     })
-    const pathById = new Map(products.map((p) => [p.id, productPath(p)]))
-    return rows.map((n) => (!n.url && n.productId && pathById.has(n.productId) ? { ...n, url: pathById.get(n.productId)! } : n))
   }
 
   async markAsRead(notificationId: string) {

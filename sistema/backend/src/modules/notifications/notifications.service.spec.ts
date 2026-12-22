@@ -128,6 +128,20 @@ describe('NotificationsService', () => {
     expect(rows[2].url).toBe('/encarte/9')
   })
 
+  it('findByCustomer: aviso antigo de status de pedido (sem url) abre /minha-conta, como o push abria', async () => {
+    const { service, prisma } = makeService()
+    prisma.notification.findMany.mockResolvedValue([
+      { id: 'n1', type: 'ORDER_UPDATE', productId: null, url: null },
+      { id: 'n2', type: 'PROMO', productId: null, url: null },
+    ])
+
+    const rows = await service.findByCustomer('customer-1')
+
+    expect(rows[0].url).toBe('/minha-conta')
+    expect(rows[1].url).toBeNull()
+    expect(prisma.product.findMany).not.toHaveBeenCalled()
+  })
+
   it('mudanca de status manda UM push so (sino e push usam o mesmo titulo/corpo)', async () => {
     const { service, prisma, pushNotificationService, whatsAppService } = makeService()
     prisma.order.findUnique.mockResolvedValue({
