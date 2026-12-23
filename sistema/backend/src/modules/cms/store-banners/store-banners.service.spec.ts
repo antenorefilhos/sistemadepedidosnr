@@ -31,7 +31,7 @@ describe('StoreBannersService', () => {
         findUnique: jest.fn(),
         update: jest.fn((args) => Promise.resolve(args.data)),
       },
-      promotionCampaign: { findMany: jest.fn() },
+      promotionCampaign: { findMany: jest.fn().mockResolvedValue([]) },
       product: { findMany: jest.fn() },
     };
 
@@ -191,6 +191,39 @@ describe('StoreBannersService', () => {
     it('PATCH que troca o slot pra category exige targetCategory mesmo sem tocar outros campos', async () => {
       prisma.storeBanner.findUnique.mockResolvedValue({ id: 'b1', desktopImageUrl: '/uploads/x.jpg', mobileImageUrl: null });
       await expect(service.update('b1', { slot: 'category' })).rejects.toThrow(/targetCategory é obrigatório/i);
+    });
+  });
+
+  // 23/12/2026: o admin guarda a resposta do salvar como o banner em edicao. Ela
+  // vinha sem campaignFound, e o formulario passava a dizer "encarte ainda nao
+  // sincronizado" mesmo com o encarte sincronizado desde setembro.
+  describe('resposta de salvar traz o estado do encarte (igual a listagem)', () => {
+    const campaign = { erpCampaignId: 372, name: 'ENCARTE FINAL SEMANA NR', customerName: null, active: true, startDate: new Date('2026-12-23'), endDate: new Date('2027-01-01') };
+
+    it('update devolve campaignFound=true e nome/fim quando o encarte existe', async () => {
+      prisma.storeBanner.findUnique.mockResolvedValue({ id: 'b1', desktopImageUrl: '/uploads/a.webp', mobileImageUrl: null });
+      prisma.storeBanner.update.mockResolvedValue({ id: 'b1', campaignErpId: 372 });
+      prisma.promotionCampaign.findMany.mockResolvedValue([campaign]);
+
+      const result = await service.update('b1', { campaignErpId: 372 });
+
+      expect(result).toMatchObject({ campaignFound: true, campaignName: 'ENCARTE FINAL SEMANA NR', campaignEndDate: campaign.endDate });
+    });
+
+    it('update devolve campaignFound=false quando o encarte nao existe no catalogo', async () => {
+      prisma.storeBanner.findUnique.mockResolvedValue({ id: 'b1', desktopImageUrl: '/uploads/a.webp', mobileImageUrl: null });
+      prisma.storeBanner.update.mockResolvedValue({ id: 'b1', campaignErpId: 999 });
+      prisma.promotionCampaign.findMany.mockResolvedValue([]);
+
+      const result = await service.update('b1', { campaignErpId: 999 });
+
+      expect(result).toMatchObject({ campaignFound: false, campaignName: null });
+    });
+
+    it('create tambem devolve campaignFound; sem encarte vinculado vem null', async () => {
+      prisma.storeBanner.create.mockResolvedValue({ id: 'b2', campaignErpId: null });
+      const result = await service.create(validPayload());
+      expect(result).toMatchObject({ campaignFound: null, campaignName: null });
     });
   });
 

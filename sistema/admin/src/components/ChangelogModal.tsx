@@ -14,6 +14,14 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.27.3',
+    date: '23/12/2026',
+    title: 'Aviso do Encarte no Banner',
+    highlights: [
+      { type: 'fix', description: 'Depois de salvar um banner ligado a um encarte, o formulário passava a avisar "Encarte ainda não sincronizado" mesmo com o encarte já sincronizado, e liberava o agendamento manual sem necessidade. Agora o aviso reflete o estado real do encarte também logo após salvar.' },
+    ],
+  },
+  {
     version: '1.27.2',
     date: '23/12/2026',
     title: 'Banner Só com a Imagem e Troca de Foto',

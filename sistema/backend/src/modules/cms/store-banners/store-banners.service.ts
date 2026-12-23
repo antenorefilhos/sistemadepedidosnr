@@ -181,20 +181,32 @@ export class StoreBannersService {
     });
   }
 
+  // Estado do encarte vinculado, no formato que o admin le (campaignFound/Name/
+  // EndDate). Tem que sair igual na listagem e na resposta de salvar: o admin
+  // guarda a resposta do salvar como o banner em edicao, e sem estes campos o
+  // formulario dizia "encarte ainda nao sincronizado" com o encarte ja
+  // sincronizado (23/12/2026, encarte 372).
+  private withCampaignInfo<T extends { campaignErpId: number | null }>(
+    banner: T,
+    campaignByErpId: Map<number, { name: string; endDate: Date }>,
+  ) {
+    const campaign = banner.campaignErpId != null ? campaignByErpId.get(banner.campaignErpId) : undefined;
+    return {
+      ...banner,
+      campaignName: banner.campaignErpId != null ? (campaign?.name ?? null) : null,
+      campaignEndDate: banner.campaignErpId != null ? (campaign?.endDate ?? null) : null,
+      campaignFound: banner.campaignErpId != null ? Boolean(campaign) : null,
+    };
+  }
+
   async findAll() {
     const banners = await this.prisma.storeBanner.findMany({ orderBy: { order: 'asc' } });
     const campaignByErpId = await this.resolveCampaigns(banners);
-    return banners.map((banner) => {
-      const campaign = banner.campaignErpId != null ? campaignByErpId.get(banner.campaignErpId) : undefined;
-      return {
-        ...banner,
-        campaignName: banner.campaignErpId != null ? (campaign?.name ?? null) : null,
-        campaignEndDate: banner.campaignErpId != null ? (campaign?.endDate ?? null) : null,
-        campaignFound: banner.campaignErpId != null ? Boolean(campaign) : null,
-      };
-    });
+    return banners.map((banner) => this.withCampaignInfo(banner, campaignByErpId));
   }
 
+  // Nao e async de proposito: a validacao precisa continuar lancando de forma
+  // sincrona (o controller e os testes dependem disso).
   create(data: StoreBannerPayload) {
     validateBannerPayload(data, { isCreate: true });
     return this.prisma.storeBanner.create({
@@ -223,7 +235,7 @@ export class StoreBannersService {
         campaignErpId: data.campaignErpId ?? null,
         order: data.order ?? 0,
       },
-    });
+    }).then(async (created) => this.withCampaignInfo(created, await this.resolveCampaigns([created])));
   }
 
   async update(id: string, data: Partial<StoreBannerPayload>) {
@@ -274,7 +286,7 @@ export class StoreBannersService {
     });
 
     for (const filename of orphanFiles) await this.deleteFile(filename);
-    return updated;
+    return this.withCampaignInfo(updated, await this.resolveCampaigns([updated]));
   }
 
   remove(id: string) {
