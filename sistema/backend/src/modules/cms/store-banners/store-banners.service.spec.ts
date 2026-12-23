@@ -193,4 +193,44 @@ describe('StoreBannersService', () => {
       await expect(service.update('b1', { slot: 'category' })).rejects.toThrow(/targetCategory é obrigatório/i);
     });
   });
+
+  // 23/12/2026: trocar a foto de um banner que nao tinha foto mobile dava
+  // "Erro interno do servidor" (extractFilenameFromUrl(null)), e antes de
+  // estourar a troca ja tinha apagado a foto desktop antiga do disco, deixando
+  // o banner no ar com a imagem quebrada.
+  describe('troca de foto no PATCH', () => {
+    it('adiciona foto mobile num banner que nao tinha (mobileImageUrl null)', async () => {
+      prisma.storeBanner.findUnique.mockResolvedValue({ id: 'b1', desktopImageUrl: '/uploads/velha.webp', mobileImageUrl: null });
+      const deleteFile = jest.spyOn(service as any, 'deleteFile').mockResolvedValue(undefined);
+
+      await expect(
+        service.update('b1', { desktopImageUrl: '/uploads/nova.webp', mobileImageUrl: '/uploads/nova-m.webp' }),
+      ).resolves.toBeDefined();
+
+      expect(prisma.storeBanner.update).toHaveBeenCalled();
+      expect(deleteFile).toHaveBeenCalledTimes(1);
+      expect(deleteFile).toHaveBeenCalledWith('velha.webp');
+    });
+
+    it('so apaga a foto antiga depois que o banco gravou a nova', async () => {
+      prisma.storeBanner.findUnique.mockResolvedValue({ id: 'b1', desktopImageUrl: '/uploads/velha.webp', mobileImageUrl: '/uploads/velha-m.webp' });
+      prisma.storeBanner.update.mockRejectedValue(new Error('banco fora'));
+      const deleteFile = jest.spyOn(service as any, 'deleteFile').mockResolvedValue(undefined);
+
+      await expect(
+        service.update('b1', { desktopImageUrl: '/uploads/nova.webp', mobileImageUrl: '/uploads/nova-m.webp' }),
+      ).rejects.toThrow('banco fora');
+
+      expect(deleteFile).not.toHaveBeenCalled();
+    });
+
+    it('nao apaga a foto antiga quando a URL nao mudou', async () => {
+      prisma.storeBanner.findUnique.mockResolvedValue({ id: 'b1', desktopImageUrl: '/uploads/a.webp', mobileImageUrl: null });
+      const deleteFile = jest.spyOn(service as any, 'deleteFile').mockResolvedValue(undefined);
+
+      await service.update('b1', { desktopImageUrl: '/uploads/a.webp', mobileImageUrl: null });
+
+      expect(deleteFile).not.toHaveBeenCalled();
+    });
+  });
 });

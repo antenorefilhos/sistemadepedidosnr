@@ -14,6 +14,16 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.27.2',
+    date: '23/12/2026',
+    title: 'Banner Só com a Imagem e Troca de Foto',
+    highlights: [
+      { type: 'feat', description: 'Banner cuja arte já traz o texto escrito agora pode ficar só com a imagem: deixando título, descrição, selo e botão vazios, a loja mostra a foto inteira, sem escurecer e sem repetir o nome do banner, e a imagem toda vira o link. Vale para o carrossel do topo e para os banners intercalados. O nome do banner continua obrigatório, mas só serve para você achá-lo na lista.' },
+      { type: 'fix', description: 'Os cliques no botão dos banners do carrossel do topo não estavam sendo contados; agora entram na contagem do painel.' },
+      { type: 'fix', description: 'Ao trocar a foto de um banner que ainda não tinha foto para celular, o painel dava "Erro interno do servidor" e não salvava. Agora salva normalmente. A foto antiga também só é apagada depois que a nova foi gravada, para o banner nunca ficar no ar com a imagem quebrada.' },
+    ],
+  },
+  {
     version: '1.27.1',
     date: '04/12/2026',
     title: 'Sininho da Loja Abre o Produto',

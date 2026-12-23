@@ -87,7 +87,8 @@ export class StoreBannersService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  private extractFilenameFromUrl(url: string): string | null {
+  private extractFilenameFromUrl(url: string | null | undefined): string | null {
+    if (!url) return null;
     const match = url.match(/\/uploads\/(.+)$/);
     return match ? match[1] : null;
   }
@@ -230,19 +231,20 @@ export class StoreBannersService {
     const existing = await this.prisma.storeBanner.findUnique({ where: { id } });
     if (!existing) throw new Error(`Banner não encontrado: ${id}`);
 
-    // Limpar imagem desktop anterior se uma nova for fornecida
+    // Fotos antigas que a troca deixa orfas. So sao apagadas DEPOIS que o banco
+    // gravou a nova: apagar antes e o update estourar deixava o banner no ar
+    // apontando pra um arquivo que nao existe mais (23/12/2026).
+    const orphanFiles: string[] = [];
     if (data.desktopImageUrl !== undefined && existing.desktopImageUrl !== data.desktopImageUrl) {
       const filename = this.extractFilenameFromUrl(existing.desktopImageUrl);
-      if (filename) await this.deleteFile(filename);
+      if (filename) orphanFiles.push(filename);
     }
-
-    // Limpar imagem mobile anterior se uma nova for fornecida
     if (data.mobileImageUrl !== undefined && existing.mobileImageUrl !== data.mobileImageUrl) {
       const filename = this.extractFilenameFromUrl(existing.mobileImageUrl);
-      if (filename) await this.deleteFile(filename);
+      if (filename) orphanFiles.push(filename);
     }
 
-    return this.prisma.storeBanner.update({
+    const updated = await this.prisma.storeBanner.update({
       where: { id },
       data: {
         ...(data.name !== undefined && { name: data.name }),
@@ -270,6 +272,9 @@ export class StoreBannersService {
         ...(data.order !== undefined && { order: data.order }),
       },
     });
+
+    for (const filename of orphanFiles) await this.deleteFile(filename);
+    return updated;
   }
 
   remove(id: string) {

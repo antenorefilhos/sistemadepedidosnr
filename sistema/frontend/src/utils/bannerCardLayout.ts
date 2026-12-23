@@ -32,3 +32,25 @@ export const BANNER_DESCRIPTION_ALIGN_CLASSES: Record<BannerAlign, string> = {
 // meio da linha.
 export const BANNER_TITLE_CLAMP = 'line-clamp-2'
 export const BANNER_DESCRIPTION_CLAMP = 'line-clamp-3'
+
+/**
+ * Banner "so imagem": a arte ja traz o texto escrito, e o admin deixa titulo,
+ * descricao, selo, botao e patrocinio vazios. Nesse caso a loja nao pode
+ * escurecer a foto com o gradiente, nem mostrar o nome interno como titulo, e
+ * a imagem inteira vira o link (nao ha botao pra clicar). Antes, o titulo
+ * caia no "Nome do banner" (por isso o Jonathan cadastrava "."), o gradiente
+ * escuro cobria a arte e so o botao levava ao destino (23/12/2026).
+ */
+export function bannerHasText(banner: {
+  title?: string | null
+  description?: string | null
+  tag?: string | null
+  badge?: string | null
+  ctaLabel?: string | null
+  sponsorName?: string | null
+  validUntil?: string | null
+}): boolean {
+  return [banner.title, banner.description, banner.tag, banner.badge, banner.ctaLabel, banner.sponsorName, banner.validUntil].some(
+    (value) => Boolean(value && value.trim()),
+  )
+}

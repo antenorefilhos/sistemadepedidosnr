@@ -588,7 +588,7 @@ export default function StoreBannersManager() {
                 <div>
                   <Label className="block text-xs font-medium text-gray-600 mb-1">
                     Nome do banner <span className="text-red-400">*</span>
-                    <span className="ml-1 font-normal text-gray-400">(texto ALT da imagem — SEO)</span><FieldHint>Só para você achar o banner nesta lista. O cliente nunca vê este nome — o que aparece na loja é o Título.</FieldHint>
+                    <span className="ml-1 font-normal text-gray-400">(texto ALT da imagem — SEO)</span><FieldHint>Só para você achar o banner nesta lista e para leitores de tela. O cliente não vê este nome escrito na loja — o que aparece por cima da imagem é o Título, e se ele ficar vazio nada aparece.</FieldHint>
                   </Label>
                   <Input
                     type="text"
@@ -980,6 +980,9 @@ export default function StoreBannersManager() {
               {/* ══════════ SEÇÃO 3 — TEXTOS E APARÊNCIA ══════════ */}
               <section className="space-y-4">
                 <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Textos e aparência</h4>
+                <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500">
+                  A arte já tem o texto escrito? Deixe título, descrição, selo e botão vazios: a loja mostra só a imagem, sem escurecer, e a imagem inteira vira o link.
+                </p>
 
                 {/* Textos sobre a imagem */}
                 <div>

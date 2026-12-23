@@ -135,7 +135,10 @@ export default function Home() {
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
         .map((item) => ({
           id: item.id,
-          title: item.title || item.name || 'Destaque',
+          // Titulo vazio = banner so imagem (a arte ja traz o texto). Nao cai
+          // mais no nome interno do banner, que aparecia escrito na loja.
+          title: item.title || '',
+          alt: item.name,
           tag: item.badgeText || undefined,
           description: item.description || undefined,
           ctaLabel: item.ctaLabel || undefined,
@@ -401,14 +404,15 @@ export default function Home() {
       .sort((a, b) => (a.order || 0) - (b.order || 0))
       .map((item) => ({
         id: item.id,
-        title: item.title || item.name || 'Destaque',
+        title: item.title || '',
+        alt: item.name,
         badge: item.badgeText || undefined,
         highlightNote: item.highlightNote || undefined,
         highlightedProduct: item.highlightedProduct || undefined,
         description: item.description || undefined,
         image: resolveApiUrl(item.desktopImageUrl),
         mobileImage: item.mobileImageUrl ? resolveApiUrl(item.mobileImageUrl) : undefined,
-        ctaLabel: item.ctaLabel || 'Aproveitar',
+        ctaLabel: item.ctaLabel || undefined,
         ctaTo: resolveBannerLink(item.linkValue, item.linkType),
         align: item.align || 'left',
         overlayColor: item.overlayColor || undefined,
@@ -1288,7 +1292,7 @@ function PromoBannerPair({ banners, className }: { banners?: PromoBannerView[]; 
               bannerId={banner.id}
               image={banner.image}
               mobileImage={banner.mobileImage}
-              alt={banner.title}
+              alt={banner.alt || banner.title}
               badge={banner.badge}
               highlightNote={banner.highlightNote}
               highlightedProduct={banner.highlightedProduct}

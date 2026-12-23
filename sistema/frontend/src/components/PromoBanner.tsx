@@ -14,6 +14,7 @@ import {
   BANNER_DESCRIPTION_ALIGN_CLASSES,
   BANNER_DESCRIPTION_CLAMP,
   BANNER_TITLE_CLAMP,
+  bannerHasText,
 } from '../utils/bannerCardLayout'
 
 /**
@@ -26,7 +27,10 @@ import {
  */
 export type PromoBannerView = {
   id?: string
+  /** Pode vir vazio: banner "so imagem" (a arte ja traz o texto). */
   title: string
+  /** Descricao da imagem pra leitor de tela (nome do banner no admin). */
+  alt?: string
   badge?: string
   highlightNote?: string
   highlightedProduct?: Product
@@ -77,6 +81,10 @@ export function PromoBanner({
   bannerId?: string
 }) {
   const tone = overlayColor || '#231F20'
+  // Banner so imagem: sem texto nenhum a foto aparece inteira (sem gradiente) e
+  // o card todo vira o link, ja que nao ha botao pra clicar.
+  const hasText = bannerHasText({ title, description, badge, ctaLabel, sponsorName, validUntil })
+  const imageOnlyLink = !ctaLabel && Boolean(ctaTo) && !highlightedProduct
   // Mesmos mapas do HeroSlider, de utils/bannerCardLayout -- self-* (nao
   // items-* no container): a linha do topo precisa manter a largura toda pro
   // justify-between empurrar o patrocinio pra direita.
@@ -97,10 +105,15 @@ export function PromoBanner({
           contorno solto. Mesmo tratamento do card do HeroSlider. */}
       <div className={surfaceClasses({ tone: 'warm', className: 'relative min-h-[230px] overflow-hidden border-0 bg-[#F7F0E4] sm:min-h-[260px] md:min-h-[320px] lg:min-h-[340px]' })}>
         <BannerImage desktopUrl={image} mobileUrl={mobileImage} alt={alt} align={align} />
-        <div
-          className="absolute inset-0"
-          style={{ background: buildOverlayGradient(tone, align) }}
-        />
+        {(hasText || highlightedProduct) && (
+          <div
+            className="absolute inset-0"
+            style={{ background: buildOverlayGradient(tone, align) }}
+          />
+        )}
+        {imageOnlyLink && (
+          <Link to={ctaTo as string} onClick={handleCtaClick} aria-label={alt || 'Ver oferta'} className="absolute inset-0 z-20" />
+        )}
         {/* Tres zonas (topo / centro / base), mesmo esqueleto do HeroSlider:
             selos no topo, texto no meio, CTA na base. A linha do topo e sempre
             renderizada mesmo vazia -- com um filho a menos o justify-between
@@ -140,7 +153,9 @@ export function PromoBanner({
                 quebra em 3+ linhas num card mobile e e cortado cru pelo
                 overflow-hidden do card, em vez de reticenciar -- achado em
                 11/10/2026, o HeroSlider ja tinha essa protecao e este card nao. */}
-            <h3 className={`${BANNER_TITLE_CLAMP} text-lg font-bold leading-tight text-white luxury-text sm:text-xl md:text-2xl lg:text-3xl`}>{title}</h3>
+            {title && (
+              <h3 className={`${BANNER_TITLE_CLAMP} text-lg font-bold leading-tight text-white luxury-text sm:text-xl md:text-2xl lg:text-3xl`}>{title}</h3>
+            )}
             {/* Descricao contida em ~2/3 pra nao invadir a foto do produto a
                 direita; whitespace-pre-line respeita o Enter que o operador
                 digita no textarea do admin. */}

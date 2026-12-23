@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { Badge } from './ui/badge'
 import { buttonVariants } from './ui/button'
@@ -13,6 +13,7 @@ import {
   BANNER_DESCRIPTION_ALIGN_CLASSES,
   BANNER_DESCRIPTION_CLAMP,
   BANNER_TITLE_CLAMP,
+  bannerHasText,
   type BannerAlign,
 } from '../utils/bannerCardLayout'
 
@@ -20,7 +21,10 @@ export type HeroSlideAlign = BannerAlign
 
 export interface HeroSlideCMS {
   id: string
+  /** Pode vir vazio: banner "so imagem" (a arte ja traz o texto). */
   title: string
+  /** Descricao da imagem pra leitor de tela (nome do banner no admin). */
+  alt?: string | null
   tag?: string | null
   description?: string | null
   ctaLabel?: string | null
@@ -65,7 +69,11 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
   const [dragOffset, setDragOffset] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
   const prefersReducedMotion = usePrefersReducedMotion()
+  const navigate = useNavigate()
 
+  // true quando o gesto que acabou foi um arrasto (nao um toque): o clique que
+  // o navegador dispara em seguida nao pode abrir o link do banner.
+  const swipedRef = useRef(false)
   const dragStartXRef = useRef(0)
   const dragStartYRef = useRef(0)
   const pointerIdRef = useRef<number | null>(null)
@@ -144,6 +152,7 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
   // e ignorado aqui pra nao disputar estado com os handlers de touch abaixo
   // (iOS dispara os dois pra um mesmo gesto).
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    swipedRef.current = false
     if (slides.length < 2 || e.pointerType === 'touch') return
     pointerIdRef.current = e.pointerId
     dragStartXRef.current = e.clientX
@@ -168,6 +177,7 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
     if (!isDragging || pointerIdRef.current !== e.pointerId) return
     const delta = e.clientX - dragStartXRef.current
     if (Math.abs(delta) >= SWIPE_THRESHOLD_PX) {
+      swipedRef.current = true
       goTo(index + (delta < 0 ? 1 : -1))
     }
     setIsDragging(false)
@@ -176,6 +186,7 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
   }
 
   const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    swipedRef.current = false
     if (slides.length < 2) return
     const touch = e.touches[0]
     dragStartXRef.current = touch.clientX
@@ -195,6 +206,7 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
     if (!isDragging) return
     const deltaX = e.changedTouches[0].clientX - dragStartXRef.current
     if (Math.abs(deltaX) >= TOUCH_SWIPE_THRESHOLD_PX) {
+      swipedRef.current = true
       goTo(index + (deltaX < 0 ? 1 : -1))
     }
     setIsDragging(false)
@@ -210,6 +222,30 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
       e.preventDefault()
       goTo(index - 1)
     }
+  }
+
+  // Banner so imagem (sem botao): o toque em qualquer ponto do slide abre o
+  // destino. Fica no container porque, com setPointerCapture no mouse, o clique
+  // pode chegar nele em vez do slide; de qualquer jeito ele borbulha ate aqui.
+  // Toque dentro de link/botao (o CTA, ou o link acessivel por teclado) segue o
+  // caminho normal deles.
+  const isImageOnlyLink = (slide: HeroSlideCMS | undefined) => Boolean(slide && !slide.ctaLabel && slide.link)
+
+  const openImageOnlyLink = (slide: HeroSlideCMS) => {
+    cmsAPI.storeBanners.registerClick(slide.id).catch(() => {})
+    const link = slide.link as string
+    if (isExternalLink(link)) window.open(link, '_blank', 'noopener,noreferrer')
+    else navigate(link)
+  }
+
+  const handleSlideClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (swipedRef.current) {
+      swipedRef.current = false
+      return
+    }
+    if ((e.target as HTMLElement).closest('a,button')) return
+    const slide = slides[index]
+    if (slide && isImageOnlyLink(slide)) openImageOnlyLink(slide)
   }
 
   if (slides.length === 0) return null
@@ -244,6 +280,9 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
     const shared = {
       className: ctaClassName,
       tabIndex: isActive ? 0 : -1,
+      onClick: () => {
+        cmsAPI.storeBanners.registerClick(slide.id).catch(() => {})
+      },
       onPointerDown: (e: ReactPointerEvent<HTMLElement>) => e.stopPropagation(),
       onTouchStart: (e: ReactTouchEvent<HTMLElement>) => e.stopPropagation(),
     }
@@ -297,6 +336,7 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
+        onClick={handleSlideClick}
         className="relative select-none overflow-hidden rounded-2xl shadow-lg touch-pan-y"
       >
       {/* Track: os cards ficam lado a lado e a faixa inteira desliza. O passo
@@ -316,6 +356,8 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
         {slides.map((slide, i) => {
           const align = slide.align || 'left'
           const isActive = i === index
+          const hasText = bannerHasText(slide)
+          const imageOnlyLink = isImageOnlyLink(slide)
           return (
             <div
               key={slide.id}
@@ -331,7 +373,7 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
                 // volta lia como contorno solto em vez de moldura. Sem
                 // shadow-lg aqui -- a sombra mora no wrapper (acima), nao em
                 // cada card, pra nao ser cortada nas laterais pelo carrossel.
-                className: `relative flex w-full shrink-0 select-none flex-col justify-between overflow-hidden rounded-2xl border-0 bg-[#231F20] p-4 sm:p-6 md:p-8 ${CARD_MIN_HEIGHT}`,
+                className: `relative flex w-full shrink-0 select-none flex-col justify-between overflow-hidden rounded-2xl border-0 bg-[#231F20] p-4 sm:p-6 md:p-8 ${CARD_MIN_HEIGHT} ${imageOnlyLink ? 'cursor-pointer' : ''}`,
               })}
             >
               {/* img + div de overlay, mesma montagem do PromoBanner. Como
@@ -353,7 +395,7 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
                   <BannerImage
                     desktopUrl={slide.imageUrl}
                     mobileUrl={slide.mobileImageUrl}
-                    alt=""
+                    alt={hasText ? '' : slide.alt || ''}
                     align={align}
                     loading={i === 0 ? 'eager' : 'lazy'}
                     fetchPriority={i === 0 ? 'high' : 'auto'}
@@ -361,10 +403,31 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
                   />
                 </div>
               )}
-              <div
-                className="absolute inset-0"
-                style={{ background: buildOverlayGradient(slide.overlayColor || '#231F20', align) }}
-              />
+              {/* Banner so imagem: sem gradiente, a arte aparece inteira. */}
+              {hasText && (
+                <div
+                  className="absolute inset-0"
+                  style={{ background: buildOverlayGradient(slide.overlayColor || '#231F20', align) }}
+                />
+              )}
+              {/* Caminho de teclado/leitor de tela do banner so imagem. O toque
+                  e o clique do mouse sao tratados no container (handleSlideClick),
+                  por isso este link nao captura ponteiro. */}
+              {imageOnlyLink && (
+                <Link
+                  to={slide.link as string}
+                  onClick={(e) => {
+                    cmsAPI.storeBanners.registerClick(slide.id).catch(() => {})
+                    if (isExternalLink(slide.link as string)) {
+                      e.preventDefault()
+                      window.open(slide.link as string, '_blank', 'noopener,noreferrer')
+                    }
+                  }}
+                  tabIndex={isActive ? 0 : -1}
+                  aria-label={slide.alt || 'Ver oferta'}
+                  className="pointer-events-none absolute inset-0 z-20 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D2BB8A]"
+                />
+              )}
 
               {/* O selo acompanha o lado do titulo/CTA, igual ao PromoBanner
                   (utils/bannerCardLayout.ts explica o porque) -- antes ficava
@@ -388,9 +451,11 @@ export function HeroSlider({ slides }: { slides: HeroSlideCMS[] }) {
               </div>
 
               <div className={`relative z-10 max-w-2xl ${BANNER_ALIGN_CLASSES[align]}`}>
-                <h3 className={`${BANNER_TITLE_CLAMP} text-lg font-bold leading-tight text-white luxury-text sm:text-xl md:text-3xl lg:text-4xl`}>
-                  {slide.title}
-                </h3>
+                {slide.title && (
+                  <h3 className={`${BANNER_TITLE_CLAMP} text-lg font-bold leading-tight text-white luxury-text sm:text-xl md:text-3xl lg:text-4xl`}>
+                    {slide.title}
+                  </h3>
+                )}
                 {slide.description && (
                   // Contida em ~2/3 pra nao invadir a foto do produto a direita;
                   // whitespace-pre-line respeita o Enter digitado no admin. A
