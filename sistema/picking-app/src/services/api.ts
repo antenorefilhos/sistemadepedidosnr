@@ -88,6 +88,8 @@ export interface Order {
     zipCode?: string
   } | null
   createdAt: string
+  /** Horário marcado pelo cliente (entrega ou retirada). Null = o quanto antes. */
+  scheduledFor?: string | null
   /** DAV do Solidcom -- e o numero que se digita no PDV pra puxar o pedido. */
   erpDav?: string | null
   customer?: { id: string; name: string; cpf: string; whatsapp: string }
@@ -135,6 +137,10 @@ export const pickerApi = {
 
   searchOrders: (params: { q?: string; status?: string; dateFrom?: string; dateTo?: string }) =>
     api.get<Order[]>('/picker/orders', { params }),
+
+  /** So olhar: nao inicia a separacao. `task` null = ninguem comecou. */
+  viewOrder: (orderId: string) =>
+    api.get<{ order: Order; task: PickingTask | null }>(`/picker/orders/${orderId}`),
 
   startOrderPicking: (orderId: string) =>
     api.post<PickingTask>(`/picker/orders/${orderId}/start`),

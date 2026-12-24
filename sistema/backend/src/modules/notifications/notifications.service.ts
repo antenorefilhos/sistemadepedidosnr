@@ -1,3 +1,4 @@
+import { scheduleLabel } from '../../common/schedule-label'
 import { isWithinDeliveryHours } from '../../common/delivery-hours'
 import { hasNamePlaceholder, personalize } from '../../common/personalize'
 import { loadHoursConfig } from '../../common/promo-day'
@@ -686,16 +687,18 @@ export class NotificationsService {
    * a tarefa ja existe quando isto roda. Aviso que nao sai e ruim; pedido que
    * nao entra na fila por causa do aviso e muito pior.
    */
-  async notifyPickingTeamNewOrder(orderId: string, itemCount: number): Promise<void> {
+  async notifyPickingTeamNewOrder(orderId: string, itemCount: number, scheduledFor?: Date | null, lembrete = false): Promise<void> {
+    const agendado = scheduleLabel(scheduledFor)
     const shortId = orderId.slice(-8).toUpperCase()
     try {
       await this.pushNotificationService.sendNotificationToModule('picking', {
-        title: 'Novo pedido para separar',
+        title: !agendado ? 'Novo pedido para separar' : lembrete ? `Hora de separar: agendado para ${agendado}` : `Pedido agendado para ${agendado}`,
         body: `Pedido #${shortId} - ${itemCount} ${itemCount === 1 ? 'item' : 'itens'}`,
         url: `/pedidos/${orderId}`,
         // Uma notificacao por pedido: sem tag, dez pedidos viram dez avisos
         // empilhados e o separador para de ler.
-        tag: `picking-${orderId}`,
+        // O lembrete tem tag propria: com a mesma, o aparelho troca o aviso em silencio.
+        tag: lembrete ? `picking-lembrete-${orderId}` : `picking-${orderId}`,
       })
     } catch (error) {
       this.logger.warn(`Push de separacao falhou para ${orderId}: ${(error as Error).message}`)

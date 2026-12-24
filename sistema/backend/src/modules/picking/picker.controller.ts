@@ -44,6 +44,12 @@ export class PickerController {
     return this.pickingService.searchOrders(getTenantContext(req), { q, status, dateFrom, dateTo })
   }
 
+  @Get('orders/:orderId')
+  @ApiOperation({ summary: 'Ver o pedido sem iniciar a separacao' })
+  async viewOrder(@Param('orderId') orderId: string, @Req() req: TenantContextRequest) {
+    return this.pickingService.viewOrder(orderId, getTenantContext(req))
+  }
+
   @Post('orders/:orderId/start')
   @ApiOperation({ summary: 'Iniciar separacao de um pedido' })
   async startOrderPicking(

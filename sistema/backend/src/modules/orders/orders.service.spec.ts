@@ -89,6 +89,7 @@ const mockIntegrationsService = {
 };
 
 const mockNotificationsService = {
+  notifyPickingTeamNewOrder: jest.fn().mockResolvedValue(undefined),
   create: jest.fn(),
   notifyOrderStatusChange: jest.fn().mockResolvedValue(undefined),
 };

@@ -265,6 +265,53 @@ export class PickingService {
     return detailed
   }
 
+  /**
+   * Abrir o pedido e so olhar (24/12/2026). Antes o app chamava `start` ao
+   * abrir: bastava conferir um pedido para ele virar PICKING, o cliente receber
+   * "sendo separado" e o Notificador parar de cobrar. A separacao comeca na
+   * primeira acao em um item.
+   */
+  async viewOrder(orderId: string, context: Partial<PickingTenantContext>) {
+    const order = await this.findOrderForPicking(orderId, context)
+    const existing = await this.prisma.pickingTask.findFirst({
+      where: { orderId, tenantId: order.tenantId, storeId: order.storeId },
+      include: { items: true },
+    })
+    if (!existing) return { order, task: null }
+    const [task] = await this.attachTaskDetails([existing], context)
+    return { order: task.order ?? order, task }
+  }
+
+  /** Agendado: chama a equipe de novo 1 h antes do horario (a chegada ja avisou). */
+  async remindScheduledOrders(now = new Date()): Promise<number> {
+    const leadMs = 3600_000
+    const orders = await this.prisma.order.findMany({
+      where: {
+        status: { in: ['CONFIRMED', 'PICKING_PENDING'] },
+        scheduledFor: { gt: now, lte: new Date(now.getTime() + leadMs) },
+      },
+      select: {
+        id: true, tenantId: true, storeId: true, status: true, paymentStatus: true,
+        createdAt: true, scheduledFor: true, _count: { select: { items: true } },
+      },
+    })
+    // Feito a menos de 1 h do horario: o aviso da chegada ja foi a hora de separar.
+    const candidates = orders.filter((o) => o.createdAt.getTime() < o.scheduledFor!.getTime() - leadMs)
+    if (candidates.length === 0) return 0
+    const sent = await this.prisma.orderEvent.findMany({
+      where: { orderId: { in: candidates.map((o) => o.id) }, type: 'order.picking_reminder_sent' },
+      select: { orderId: true },
+    })
+    const alreadySent = new Set(sent.map((e) => e.orderId))
+    const due = candidates.filter((o) => !alreadySent.has(o.id))
+    for (const order of due) {
+      // Grava antes de enviar: melhor perder um lembrete que repetir a cada minuto.
+      await this.recordOrderEvent(order, 'order.picking_reminder_sent', { scheduledFor: order.scheduledFor!.toISOString() })
+      await this.notificationsService.notifyPickingTeamNewOrder(order.id, order._count.items, order.scheduledFor, true)
+    }
+    return due.length
+  }
+
   async ensureTaskForOrder(
     orderId: string,
     context: Partial<PickingTenantContext>,
@@ -323,12 +370,6 @@ export class PickingService {
         items: { include: { product: true } },
       },
     })
-    // Avisa o celular de quem separa. Fora do await de proposito: push fora
-    // do ar nao pode impedir a tarefa de existir.
-    this.notificationsService
-      .notifyPickingTeamNewOrder(order.id, task.items.length)
-      .catch(() => {})
-
     await this.recordOrderEvent(updatedOrder, 'order.picking_task_created', {
       taskId: task.id,
       assignedToId: task.assignedToId,

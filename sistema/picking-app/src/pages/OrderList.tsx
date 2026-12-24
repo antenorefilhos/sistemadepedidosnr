@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Search, RefreshCw, LogOut, Filter, X, Inbox, Package, ChevronRight, Clock } from 'lucide-react'
+import { Search, RefreshCw, LogOut, Filter, X, Inbox, Package, ChevronRight, Clock, CalendarClock } from 'lucide-react'
 import { pickerApi, Order } from '../services/api'
 import { getOrderPdvCode, hasPdvCode } from '../utils/orderCode'
+import { scheduleInfo } from '../utils/schedule'
 import { AvisoPush } from '../components/AvisoPush'
 import toast from 'react-hot-toast'
 import { brl } from '../utils/orderAdjustment'
@@ -211,6 +212,9 @@ function OrderCard({ order, onTap }: { order: Order; onTap: () => void }) {
   const pickedCount = order.items.filter((i) => ['PICKED', 'SUBSTITUTED'].includes(i.status)).length
   const isInProgress = ['PICKING', 'PICKING_PENDING', 'WAITING_CUSTOMER_SUBSTITUTION'].includes(order.status)
   const isSeparated = ['CONFERENCE_PENDING', 'PACKING', 'READY_FOR_CHECKOUT'].includes(order.status)
+  const isClosed = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED', 'FAILED_DELIVERY'].includes(order.status)
+  const isWaiting = ['PENDING', 'CONFIRMED', 'PICKING_PENDING'].includes(order.status)
+  const schedule = isClosed ? null : scheduleInfo(order.scheduledFor)
 
   return (
     <button
@@ -238,6 +242,16 @@ function OrderCard({ order, onTap }: { order: Order; onTap: () => void }) {
           <ChevronRight size={16} className="text-gray-300" />
         </div>
       </div>
+
+      {schedule && (
+        <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-800">
+          <CalendarClock size={14} className="shrink-0" />
+          <span>
+            Agendado para {schedule.when}
+            {isWaiting && schedule.startAt && <span className="font-normal"> · separar a partir de {schedule.startAt}</span>}
+          </span>
+        </p>
+      )}
 
       <div className="flex items-center gap-3 text-xs text-gray-500">
         <span className="flex items-center gap-1">

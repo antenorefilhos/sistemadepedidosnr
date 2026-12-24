@@ -69,6 +69,7 @@ const mockPrismaService = {
     create: jest.fn(),
   },
   orderEvent: {
+    findMany: jest.fn().mockResolvedValue([]),
     create: jest.fn(),
   },
   product: {
@@ -209,6 +210,41 @@ describe('PickingService', () => {
       }),
     )
     expect(result.order?.id).toBe('order-1')
+    // O push da equipe sai na chegada do pedido, nao aqui.
+    expect(mockNotificationsService.notifyPickingTeamNewOrder).not.toHaveBeenCalled()
+  })
+
+  it('abrir o pedido nao inicia a separacao nem avisa ninguem', async () => {
+    mockPrismaService.order.findFirst.mockResolvedValue(baseOrder)
+    mockPrismaService.pickingTask.findFirst.mockResolvedValue(null)
+
+    const result = await service.viewOrder('order-1', { tenantId: 'tenant_default', storeId: 'store_default' })
+
+    expect(result).toEqual({ order: baseOrder, task: null })
+    expect(mockPrismaService.pickingTask.create).not.toHaveBeenCalled()
+    expect(mockPrismaService.order.update).not.toHaveBeenCalled()
+    expect(mockPrismaService.orderEvent.create).not.toHaveBeenCalled()
+    expect(mockNotificationsService.notifyOrderStatusChange).not.toHaveBeenCalled()
+  })
+
+  it('agendado: lembra 1 h antes, menos o que foi feito ja em cima da hora', async () => {
+    const now = new Date('2026-12-24T09:00:00Z')
+    const scheduledFor = new Date('2026-12-24T10:00:00Z')
+    const row = { tenantId: 't', storeId: 's', status: 'CONFIRMED', paymentStatus: 'UNPAID', scheduledFor, _count: { items: 3 } }
+    mockPrismaService.order.findMany.mockResolvedValue([
+      { ...row, id: 'cedo', createdAt: new Date('2026-12-24T00:00:00Z') },
+      { ...row, id: 'ja-lembrado', createdAt: new Date('2026-12-24T00:00:00Z') },
+      { ...row, id: 'em-cima', createdAt: new Date('2026-12-24T09:30:00Z') },
+    ])
+
+    mockPrismaService.orderEvent.findMany.mockResolvedValue([{ orderId: 'ja-lembrado' }])
+
+    expect(await service.remindScheduledOrders(now)).toBe(1)
+    expect(mockNotificationsService.notifyPickingTeamNewOrder).toHaveBeenCalledTimes(1)
+    expect(mockNotificationsService.notifyPickingTeamNewOrder).toHaveBeenCalledWith('cedo', 3, scheduledFor, true)
+    expect(mockPrismaService.orderEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ type: 'order.picking_reminder_sent', orderId: 'cedo' }) }),
+    )
   })
 
   it('updates task item, order item and totals when an item is picked', async () => {

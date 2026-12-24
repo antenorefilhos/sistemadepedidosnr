@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.27.4',
+    date: '24/12/2026',
+    title: 'Abrir Pedido sem Iniciar a Separação',
+    highlights: [
+      { type: 'feat', description: 'No app de separação, abrir um pedido agora serve só para conferir. A separação começa quando o primeiro item é separado, marcado em falta, trocado ou incluído, e só aí o cliente recebe o aviso de que o pedido está sendo separado.' },
+      { type: 'fix', description: 'O aviso "Novo pedido para separar" no celular da equipe agora chega na hora em que o pedido entra. Antes só saía quando alguém abria o pedido.' },
+      { type: 'feat', description: 'O app de separação agora mostra quando o pedido é agendado, com o dia e a hora marcados e a partir de quando separar (1 hora antes). O aviso no celular da equipe traz o horário e se repete 1 hora antes.' },
+      { type: 'fix', description: 'O Notificador do computador não fica mais alertando sem parar por pedido agendado: avisa uma vez quando chega e só volta a cobrar 1 hora antes do horário marcado.' },
+    ],
+  },
+  {
     version: '1.27.3',
     date: '23/12/2026',
     title: 'Aviso do Encarte no Banner',

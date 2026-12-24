@@ -59,6 +59,7 @@ const EVENT_LABEL: Record<string, string> = {
   'order.sent_to_cashier': 'Enviado ao caixa',
   'order.picking_task_created': 'Separação criada',
   'order.picking_assigned': 'Separador atribuído',
+  'order.picking_reminder_sent': 'Lembrete de separação enviado à equipe',
   'order.picking_started': 'Separação iniciada',
   'order.picking_pending': 'Aguardando separação',
   'order.picking_completed': 'Separação concluída',

@@ -700,6 +700,14 @@ export class OrdersService {
       // Lembrete e acessorio: falhar aqui nao pode derrubar o pedido ja gravado.
     }
 
+    // Avisa o celular de quem separa quando o pedido CHEGA (24/12/2026). Antes
+    // saia na criacao da tarefa, ou seja, quando alguem ja tinha aberto o pedido.
+    if (order.status === 'CONFIRMED') {
+      this.notificationsService
+        .notifyPickingTeamNewOrder(order.id, order.items.length, order.scheduledFor)
+        .catch(() => {})
+    }
+
     await this.orderOrchestrationService.syncCreatedOrder(
       this.toOrderOrchestrationPayload(order, orchestrationItems, address),
     )

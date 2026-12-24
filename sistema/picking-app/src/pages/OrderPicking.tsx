@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { ArrowLeft, Check, ClipboardList, Loader2, MapPin, MessageCircle, Package, Plus } from 'lucide-react'
 import { pickerApi, PickingTask, PickingTaskItem, Order } from '../services/api'
+import { previewTask } from '../utils/previewTask'
+import { scheduleInfo } from '../utils/schedule'
 import { getOrderPdvCode, hasPdvCode } from '../utils/orderCode'
 import { addressLines, deliveryLabel, paymentLabel } from '../utils/orderInfo'
 import { qtd, qtdInput } from '../utils/quantity'
@@ -95,27 +97,11 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
 
   const fetchData = useCallback(async () => {
     try {
-      const { data } = await pickerApi.startOrderPicking(orderId)
-      setTask(data)
-      setOrder(data.order || null)
-    } catch (err: any) {
-      if (err.response?.status === 400) {
-        // Pedido já finalizado ou não elegível — buscar via search
-        try {
-          const { data: orders } = await pickerApi.searchOrders({ q: orderId })
-          const found = orders.find(o => o.id === orderId)
-          if (found) {
-            setOrder(found)
-            setTask(found.pickingTask || null)
-          } else {
-            toast.error('Pedido não encontrado')
-          }
-        } catch {
-          toast.error('Erro ao carregar pedido')
-        }
-      } else {
-        toast.error('Erro ao carregar pedido')
-      }
+      const { data } = await pickerApi.viewOrder(orderId)
+      setOrder(data.order)
+      setTask(data.task ?? previewTask(data.order))
+    } catch {
+      toast.error('Erro ao carregar pedido')
     } finally {
       setLoading(false)
     }
@@ -157,10 +143,20 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
     return () => window.clearInterval(timer)
   }, [waitingCount, taskId])
 
-  const refreshTask = async () => {
-    if (!task) return
+  // Abrir e so olhar: a separacao comeca aqui, na primeira acao em um item.
+  // Repetir e seguro -- a API devolve a tarefa que ja existe.
+  const beginPicking = async (taskItem: PickingTaskItem): Promise<{ taskId: string; itemId: string }> => {
+    if (task?.id) return { taskId: task.id, itemId: taskItem.id }
+    const { data } = await pickerApi.startOrderPicking(orderId)
+    const real = data.items.find((i) => i.orderItemId === taskItem.orderItemId)
+    if (!real) throw new Error('Item fora da separacao')
+    return { taskId: data.id, itemId: real.id }
+  }
+
+  const refreshTask = async (id = task?.id) => {
+    if (!id) return
     try {
-      const { data } = await pickerApi.getTask(task.id)
+      const { data } = await pickerApi.getTask(id)
       setTask(data)
       setOrder(data.order || null)
     } catch { /* keep current */ }
@@ -300,7 +296,8 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
     try {
       const qty = Number(orderItem?.requestedQuantity ?? orderItem?.quantity ?? 1)
       const finalWeight = scaleDecoded ? scaleDecoded.weightKg : qty
-      const { data } = await pickerApi.pickItem(task.id, taskItem.id, {
+      const { taskId: startedId, itemId } = await beginPicking(taskItem)
+      const { data } = await pickerApi.pickItem(startedId, itemId, {
         quantity: qty,
         barcode,
         // A camera e o campo digitado chegam aqui; o modo aberto diz qual foi.
@@ -333,7 +330,8 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
     setActionLoading(true)
     try {
       const isAdjusted = adjustQty !== requested
-      const { data } = await pickerApi.pickItem(task.id, taskItem.id, {
+      const { taskId: startedId, itemId } = await beginPicking(taskItem)
+      const { data } = await pickerApi.pickItem(startedId, itemId, {
         quantity: adjustQty,
         method: 'MANUAL',
         notes: isAdjusted ? `Quantidade corrigida: ${qtd(adjustQty)} de ${qtd(requested)}` : 'Marcação manual',
@@ -356,7 +354,8 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
     if (!taskItem) return
     setActionLoading(true)
     try {
-      const { data } = await pickerApi.pickItem(task.id, taskItem.id, {
+      const { taskId: startedId, itemId } = await beginPicking(taskItem)
+      const { data } = await pickerApi.pickItem(startedId, itemId, {
         quantity: kg,
         finalWeight: kg,
         method: weightFor.method,
@@ -374,16 +373,18 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
   }
 
   // Faltante em um toque (08/10/2026): antes pedia o motivo por escrito.
-  const markMissing = async (taskItem: PickingTaskItem) => {
-    if (!task) return false
+  // Devolve o item ja na tarefa de verdade (a troca sugerida precisa do id dele).
+  const markMissing = async (taskItem: PickingTaskItem): Promise<PickingTaskItem | null> => {
+    if (!task) return null
     setActionLoading(true)
     try {
-      await pickerApi.markMissing(task.id, taskItem.id, { reason: 'Produto em falta' })
-      await refreshTask()
-      return true
+      const { taskId: startedId, itemId } = await beginPicking(taskItem)
+      await pickerApi.markMissing(startedId, itemId, { reason: 'Produto em falta' })
+      await refreshTask(startedId)
+      return { ...taskItem, id: itemId }
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Erro ao marcar faltante')
-      return false
+      return null
     } finally {
       setActionLoading(false)
     }
@@ -395,7 +396,8 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
 
   // Substituir: o item fica em falta e a busca do substituto ja abre.
   const handleSubstituteStart = async (taskItem: PickingTaskItem) => {
-    if (await markMissing(taskItem)) openSuggest(taskItem)
+    const marked = await markMissing(taskItem)
+    if (marked) openSuggest(marked)
   }
 
   const handleResetItem = async (taskItemId: string) => {
@@ -465,6 +467,7 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
     if (!order) return
     setActionLoading(true)
     try {
+      if (!task?.id) await pickerApi.startOrderPicking(order.id)
       const { data } = await pickerApi.addItemToOrder(order.id, { productId, quantity: weightKg ?? addQty })
       setTask(data)
       setOrder(data.order || null)
@@ -633,6 +636,7 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
   const adjustment = orderAdjustment(order)
   const subs = suggestionsOf(order)
   const replyLeft = minutesLeft(subs.lastSent, now)
+  const schedule = scheduleInfo(order.scheduledFor)
   const address = order.fulfillmentType === 'PICKUP' ? null : addressLines(order.addressSnapshot)
 
   return (
@@ -682,6 +686,12 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
             >
               Assumir separação
             </button>
+          </div>
+        )}
+        {schedule && (
+          <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 text-sm text-blue-800">
+            <strong>Agendado para {schedule.when}.</strong>
+            {schedule.startAt && !isSentToCashier && <span className="block text-xs mt-0.5">Ainda é cedo: separe a partir de {schedule.startAt}.</span>}
           </div>
         )}
         <div className="bg-white border border-gray-100 rounded-xl px-4 py-3 text-sm text-gray-700">
@@ -978,7 +988,8 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
               </div>
             ) : pending.length > 0 ? (
               <p className="py-2 text-center text-sm font-semibold text-gray-600">
-                Falta separar {pending.length} {pending.length === 1 ? 'item' : 'itens'}
+                {task?.id ? 'Falta separar' : 'Só conferindo ·'} {pending.length} {pending.length === 1 ? 'item' : 'itens'}
+                {!task?.id && <span className="block text-xs font-normal text-gray-500">A separação começa quando você separar o primeiro item</span>}
               </p>
             ) : subs.unsent.length > 0 ? (
               <button onClick={handleSendSuggestions} disabled={actionLoading} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] font-semibold text-white disabled:opacity-60">
