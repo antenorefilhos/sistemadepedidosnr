@@ -2026,6 +2026,7 @@ export class ProductsService {
       return {
         success: true,
         skipped: true,
+        busy: true,
         reason: 'Sync do ERP ja em andamento (outra chamada em voo).',
         products: 0,
         synced: 0,
