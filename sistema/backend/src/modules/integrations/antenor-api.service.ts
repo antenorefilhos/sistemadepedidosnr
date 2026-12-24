@@ -607,7 +607,9 @@ export class AntenorApiService {
     try {
       const { data } = await this.cliente.get('/api/integracao/produtos', {
         params: { limite: 20000, pagina: 1, loja: this.loja },
-        // Medido em 12-58 s; o teto folgado so impede o sync de ficar preso para sempre.
+        // Medido em 3-58 s. Sem `timeout` proprio valia o padrao de 30 s do cliente,
+        // e a carga das 11h de 24/12/2026 (49 s do lado deles) foi abortada.
+        timeout: Math.max(this.timeoutMs, 180_000),
         signal: AbortSignal.timeout(Math.max(this.prazoTotalMs, 180_000)),
       })
       const items = this.extractProducts(data)

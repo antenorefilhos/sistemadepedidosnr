@@ -23,6 +23,12 @@ describe('AntenorApiService — catalogo e criacao de pedido', () => {
   })
 
   describe('syncProducts', () => {
+    it('espera ate 180 s pela resposta: a carga completa ja levou 49 s (24/12/2026)', async () => {
+      cliente.get.mockResolvedValue({ data: [] })
+      await service.syncProducts()
+      expect(cliente.get.mock.calls[0][1].timeout).toBe(180_000)
+    })
+
     it('le a lista de dentro de `produtos` (formato real confirmado 10/09/2026, nao `data`)', async () => {
       cliente.get.mockResolvedValue({
         data: {
