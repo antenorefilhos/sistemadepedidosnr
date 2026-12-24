@@ -33,10 +33,50 @@ const LEVELS = [
     afterMinutes: 0,
     repeatMs: null,
     sound: 'Windows Notify Messaging.wav',
-    title: n => (n > 1 ? `${n} pedidos novos` : 'Novo pedido'),
+    title: (n, _min, agendados) => {
+      if (agendados) return n > 1 ? `Hora de separar ${n} agendados` : 'Hora de separar'
+      return n > 1 ? `${n} pedidos novos` : 'Novo pedido'
+    },
     body: (n, nomes) => nomes,
   },
 ]
+
+// Pedido agendado: avisa UMA vez quando chega e fica quieto ate 1 h antes do
+// horario marcado. Dai em diante o relogio comeca do zero e escala normal.
+// A mesma 1 h vale no quadro de separacao do admin (picking.service.ts) e no
+// Visao Geral (dashboard-overview.service.ts): mudou aqui, mude la.
+const SCHEDULE_LEAD_MS = 60 * 60 * 1000
+
+const AGENDADO = {
+  key: 'agendado',
+  label: 'AGENDADO',
+  repeatMs: null,
+  sound: 'Windows Notify Messaging.wav',
+  title: n => (n > 1 ? `${n} pedidos agendados` : 'Pedido agendado'),
+  body: (n, nomes) => nomes,
+}
+
+// Momento em que a espera do pedido comeca a contar.
+function alertStart(order) {
+  const criado = new Date(order.createdAt).getTime()
+  const marcado = order.scheduledFor ? new Date(order.scheduledFor).getTime() : NaN
+  return Number.isNaN(marcado) ? criado : Math.max(criado, marcado - SCHEDULE_LEAD_MS)
+}
+
+function minutesWaiting(order, now = Date.now()) {
+  return Math.max(0, (now - alertStart(order)) / 60000)
+}
+
+// "hoje 07:00", "amanha 07:00", "26/12 14:00" -- sempre no horario da loja.
+function formatSchedule(iso, now = Date.now()) {
+  const timeZone = 'America/Sao_Paulo'
+  const dia = t => new Intl.DateTimeFormat('pt-BR', { timeZone, day: '2-digit', month: '2-digit' }).format(t)
+  const alvo = new Date(iso)
+  const hora = new Intl.DateTimeFormat('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(alvo)
+  if (dia(alvo) === dia(now)) return `hoje ${hora}`
+  if (dia(alvo) === dia(now + 24 * 3600 * 1000)) return `amanhã ${hora}`
+  return `${dia(alvo)} ${hora}`
+}
 
 function minutesSince(iso, now = Date.now()) {
   return (now - new Date(iso).getTime()) / 60000
@@ -53,10 +93,11 @@ function formatAge(minutes) {
   return h % 24 ? `${d}d ${h % 24}h` : `${d}d`
 }
 
-// Nivel pela idade real do pedido (createdAt), nao pelo momento em que o
+// Nivel pela espera real do pedido (alertStart), nao pelo momento em que o
 // notificador viu — PC desligado nao "zera" o atraso.
 function levelOf(order, now = Date.now()) {
-  const min = minutesSince(order.createdAt, now)
+  if (now < alertStart(order)) return AGENDADO
+  const min = minutesWaiting(order, now)
   return LEVELS.find(l => min >= l.afterMinutes)
 }
 
@@ -108,4 +149,4 @@ function codigoDoPedido(pedido) {
   return '#' + String(pedido.id || '').slice(-8).toUpperCase()
 }
 
-module.exports = { WAITING_STATUS, LEVELS, levelOf, minutesSince, formatAge, planNotifications, codigoDoPedido }
+module.exports = { WAITING_STATUS, LEVELS, AGENDADO, minutesWaiting, formatSchedule, levelOf, minutesSince, formatAge, planNotifications, codigoDoPedido }

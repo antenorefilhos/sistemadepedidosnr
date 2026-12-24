@@ -1,11 +1,15 @@
-const { app, Tray, Menu, BrowserWindow, ipcMain, screen } = require('electron')
+const { app, Tray, Menu, BrowserWindow, ipcMain, screen, dialog, shell } = require('electron')
 const { spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
-const { WAITING_STATUS, LEVELS, levelOf, minutesSince, formatAge, planNotifications, codigoDoPedido } = require('./escalation')
+const { WAITING_STATUS, LEVELS, AGENDADO, levelOf, minutesWaiting, formatSchedule, formatAge, planNotifications, codigoDoPedido } = require('./escalation')
 const { conciliarFaturamento } = require('./faturamento')
 
-const envPath = path.join(__dirname, '.env')
+// Duas copias abertas avisariam tudo em dobro.
+if (!app.requestSingleInstanceLock()) app.exit(0)
+
+// Instalado, o .env fica em resources/ (fora do app.asar); em dev, na pasta.
+const envPath = path.join(app.isPackaged ? process.resourcesPath : __dirname, '.env')
 if (fs.existsSync(envPath)) {
   for (const line of fs.readFileSync(envPath, 'utf8').split('\n')) {
     const match = line.match(/^\s*([^#=]+?)\s*=\s*(.+?)\s*$/)
@@ -22,7 +26,8 @@ const INTERVAL = 60 * 1000
 
 if (!EMAIL || !PASSWORD) {
   console.error('[ERRO] Configure NOTIFIER_EMAIL e NOTIFIER_PASSWORD no .env')
-  app.quit()
+  if (app.isPackaged) dialog.showErrorBox('Notificador Antenor', 'Instalacao sem as credenciais. Gere o instalador de novo.')
+  app.exit(1)
 }
 
 let token = null
@@ -47,9 +52,25 @@ const notified = new Map()
 let ciclosDesdeChecagemIdentity = 0
 let identityQuebradoDesde = null
 
+// Instalado nao existe console: o log vai para arquivo (menu "Abrir log").
+const logPath = path.join(app.getPath('userData'), 'notificador.log')
+const LOG_MAX_BYTES = 1024 * 1024
+
+function gravarLog(msg) {
+  try {
+    if (fs.existsSync(logPath) && fs.statSync(logPath).size > LOG_MAX_BYTES) {
+      fs.renameSync(logPath, `${logPath}.antigo`)
+    }
+    fs.appendFileSync(logPath, `[${new Date().toLocaleString('pt-BR')}] ${msg}\n`)
+  } catch {
+    // sem disco/permissao: o aviso de pedido importa mais que o log
+  }
+}
+
 function log(msg) {
   const ts = new Date().toLocaleTimeString('pt-BR')
   console.log(`[${ts}] ${msg}`)
+  if (app.isPackaged) gravarLog(msg)
 }
 
 // JON-59 (Auditoria 360, Medium): fetch sem deadline explicito -- uma
@@ -200,8 +221,10 @@ function updatePanel() {
   if (panel && !panel.isDestroyed()) panel.webContents.send('orders-updated', lastOrders)
 }
 
-function updateTrayTooltip(waiting) {
+function updateTrayTooltip(naFila) {
   if (!tray) return
+  // Agendado que ainda nao chegou na hora nao conta como atraso.
+  const waiting = naFila.filter(o => levelOf(o) !== AGENDADO)
   if (waiting.length === 0) {
     tray.setToolTip('Notificador Antenor e Filhos — sem pedidos aguardando separacao')
     return
@@ -345,14 +368,15 @@ async function runCheck() {
       // procurar. O DAV e justamente o numero que ele digita.
       const nomes = doNivel
         .slice(0, 3)
-        .map(o => [codigoDoPedido(o), o.customer?.name].filter(Boolean).join(' - '))
+        .map(o => [codigoDoPedido(o), o.customer?.name, o.scheduledFor && `para ${formatSchedule(o.scheduledFor)}`]
+          .filter(Boolean).join(' - '))
         .join(', ')
-      const espera = Math.floor(Math.max(...doNivel.map(o => minutesSince(o.createdAt))))
+      const espera = Math.floor(Math.max(...doNivel.map(o => minutesWaiting(o))))
       toast(
         level,
-        level.title(doNivel.length, espera),
+        level.title(doNivel.length, espera, doNivel.every(o => o.scheduledFor)),
         level.body(doNivel.length, nomes, espera),
-        formatAge(espera),
+        level === AGENDADO ? '' : formatAge(espera),
       )
       log(`[${level.label}] ${doNivel.length} pedido(s): ${nomes}`)
     }
@@ -362,6 +386,7 @@ async function runCheck() {
     lastOrders = orders.map(o => ({
       ...o,
       notifLevel: WAITING_STATUS.includes(o.status) ? levelOf(o).key : null,
+      agendadoPara: o.scheduledFor ? formatSchedule(o.scheduledFor) : null,
     }))
     updateTrayTooltip(waiting)
     updatePanel()
@@ -430,13 +455,13 @@ function togglePanel() {
   updatePanel()
 }
 
-// Dispara os 3 niveis em sequencia pra conferir toast + som sem ter que
+// Dispara os 4 tipos em sequencia pra conferir toast + som sem ter que
 // esperar um pedido envelhecer 10 minutos.
 function testarAlertas() {
-  for (const level of [...LEVELS].reverse()) {
+  for (const level of [AGENDADO, ...[...LEVELS].reverse()]) {
     const min = level.afterMinutes || 1
     log(`[teste] ${level.label}`)
-    toast(level, level.title(1, min), level.body(1, 'Cliente Teste', min), `teste · ${formatAge(min)}`)
+    toast(level, level.title(1, min), level.body(1, 'Cliente Teste', min), level === AGENDADO ? '' : `teste · ${formatAge(min)}`)
   }
 }
 
@@ -455,7 +480,8 @@ app.whenReady().then(() => {
     { label: 'Ver pedidos', click: togglePanel },
     { label: 'Verificar agora', click: check },
     { type: 'separator' },
-    { label: 'Testar alertas (3 niveis)', click: testarAlertas },
+    { label: 'Testar alertas (4 tipos)', click: testarAlertas },
+    { label: 'Abrir log', click: () => shell.openPath(logPath) },
     { type: 'separator' },
     { label: 'Sair', click: () => app.quit() },
   ]))

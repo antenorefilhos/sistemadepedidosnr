@@ -1,6 +1,6 @@
 // Roda com: node escalation.test.js
 const assert = require('assert')
-const { levelOf, planNotifications, formatAge, codigoDoPedido } = require('./escalation')
+const { levelOf, planNotifications, formatAge, formatSchedule, minutesWaiting, codigoDoPedido } = require('./escalation')
 
 // --- tempo legivel ------------------------------------------------------
 assert.equal(formatAge(0), 'agora', 'pedido recem-chegado nao mostra "0 min"')
@@ -107,6 +107,32 @@ assert.equal(levelOf(pedido('a', 120), T0).key, 'critico')
   assert.deepEqual(porNivel, { novo: 2, atencao: 1, critico: 2 })
   assert.equal(r.groups.length, 3, 'no maximo um toast por nivel')
 }
+
+// --- pedido agendado: um aviso na chegada, silencio ate 1 h antes --------
+{
+  const notified = new Map()
+  // feito em T0, marcado para 10 h depois
+  const orders = [{ ...pedido('ag', 0), scheduledFor: new Date(min(600)).toISOString() }]
+  const niveis = n => planNotifications(orders, notified, min(n)).groups.map(g => g.level.key)
+
+  assert.deepEqual(niveis(0), ['agendado'], 'avisa que chegou')
+  for (const n of [5, 10, 15, 120, 539]) assert.deepEqual(niveis(n), [], `silencio aos ${n} min`)
+  assert.deepEqual(niveis(540), ['novo'], '1 h antes: hora de separar')
+  assert.equal(minutesWaiting(orders[0], min(542)), 2, 'espera conta da hora de separar')
+  assert.deepEqual(niveis(545), ['atencao'])
+  assert.deepEqual(niveis(550), ['critico'], 'esquecido na hora certa, volta a cobrar')
+}
+// marcado para daqui a menos de 1 h: vale a chegada, igual pedido comum
+{
+  const p = { ...pedido('perto', 0), scheduledFor: new Date(min(30)).toISOString() }
+  assert.equal(levelOf(p, T0).key, 'novo')
+  assert.equal(levelOf(p, min(10)).key, 'critico')
+}
+assert.equal(levelOf({ ...pedido('x', 10), scheduledFor: 'lixo' }, T0).key, 'critico', 'data invalida nao silencia')
+// T0 = 09:00 na loja
+assert.equal(formatSchedule('2026-08-19T18:30:00Z', T0), 'hoje 15:30')
+assert.equal(formatSchedule('2026-08-20T10:00:00Z', T0), 'amanhã 07:00')
+assert.equal(formatSchedule('2026-08-22T10:00:00Z', T0), '22/08 07:00')
 
 console.log('escalation: todos os testes passaram')
 

@@ -46,8 +46,10 @@ function money(v) {
 // Aguardando separacao primeiro, do mais antigo pro mais novo (o mais atrasado
 // no topo); o resto depois, do mais recente pro mais antigo.
 function byUrgency(a, b) {
-  const aEspera = a.notifLevel ? 1 : 0
-  const bEspera = b.notifLevel ? 1 : 0
+  // Agendado fora da hora fica entre os que esperam e o resto.
+  const peso = o => (!o.notifLevel ? 0 : o.notifLevel === 'agendado' ? 1 : 2)
+  const aEspera = peso(a)
+  const bEspera = peso(b)
   if (aEspera !== bEspera) return bEspera - aEspera
   const ta = new Date(a.createdAt).getTime()
   const tb = new Date(b.createdAt).getTime()
@@ -74,7 +76,7 @@ function render(orders) {
           <span class="card-time">${timeAgo(o.createdAt)}</span>
         </div>
         <div class="card-bottom">
-          <span class="card-meta">${items} ${items === 1 ? 'item' : 'itens'} · ${money(o.total)}</span>
+          <span class="card-meta">${items} ${items === 1 ? 'item' : 'itens'} · ${money(o.total)}${o.agendadoPara ? ` · para ${escapeHtml(o.agendadoPara)}` : ''}</span>
           <span class="badge ${cls}">${escapeHtml(label)}</span>
         </div>
       </div>

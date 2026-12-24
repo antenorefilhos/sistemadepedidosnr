@@ -1,15 +1,61 @@
 {
   "name": "antenor-notificador",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Notificador Windows — alerta pedidos novos/pendentes na tela",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node escalation.test.js && node faturamento.test.js && node dorsal.test.js"
+    "test": "node escalation.test.js && node faturamento.test.js && node dorsal.test.js",
+    "dist": "npm test && node build/check-env.js && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
-    "electron": "^43.4.0",
     "mssql": "^12.7.0"
+  },
+  "author": "Antenor e Filhos",
+  "devDependencies": {
+    "electron": "^43.4.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "br.com.antenorefilhos.notificador",
+    "productName": "Notificador Antenor",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "dorsal.js",
+      "escalation.js",
+      "faturamento.js",
+      "renderer/**/*",
+      "icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": ".env",
+        "to": ".env"
+      }
+    ],
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": true,
+      "include": "build/installer.nsh",
+      "artifactName": "Instalar-Notificador-${version}.${ext}"
+    }
   }
 }

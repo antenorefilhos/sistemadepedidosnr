@@ -77,6 +77,8 @@ header h1 {
    Barra lateral colorida + fundo tingido; critico pulsa pra puxar o olho. */
 .card.level-novo { border-left: 3px solid var(--accent); }
 
+.card.level-agendado { border-left: 3px solid #58a6ff; }
+
 .card.level-atencao {
   border-left: 3px solid var(--warn);
   background: linear-gradient(90deg, rgba(245, 166, 35, 0.12), var(--panel) 60%);

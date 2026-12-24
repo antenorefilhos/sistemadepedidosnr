@@ -109,6 +109,7 @@ html, body {
 }
 
 /* Niveis — mesma escala do painel (style.css) */
+.toast.agendado { --level-color: #58a6ff; }
 .toast.novo    { --level-color: #2ecc40; }
 .toast.atencao { --level-color: #f5a623; }
 .toast.critico { --level-color: #ff4d4f; }

@@ -11,8 +11,8 @@ sempre que existirem pedidos novos ou pendentes de separacao, e um painel
   ultimos pedidos, nome do cliente, status traduzido, itens e total —
   atualiza sozinho a cada poll, fecha ao perder foco
   (clique com o botao direito abre o menu: Ver pedidos / Verificar agora / Sair)
-- Roda sem janela de console (VBS launcher)
-- Inicia automaticamente com o Windows (pasta Startup)
+- Roda sem janela de console
+- Inicia automaticamente com o Windows (chave Run do usuario)
 
 ### Alerta escalonado por tempo de espera
 
@@ -26,6 +26,9 @@ quando a separacao comeca de fato (status vira `PICKING`).
 | 5–10 min | **ATENCAO** | amarelo | Exclamation | 9s |
 | 10 min+ | **CRITICO** | vermelho (pulsando) | Critical Stop | 14s |
 
+- **Pedido agendado** avisa uma vez quando chega (AGENDADO, azul, com o
+  horario marcado) e fica quieto ate 1 h antes do horario. Ai a contagem comeca
+  do zero e escala igual a tabela acima.
 - **CRITICO se repete a cada 5 minutos** ate a separacao comecar. Os outros
   niveis avisam so uma vez (na entrada do nivel).
 - A idade conta do `createdAt` **real do pedido**, nao de quando o notificador
@@ -78,64 +81,35 @@ Notificador/
   package.json       # dependencia: electron
   .env               # credenciais (gitignored)
   .env.example       # template de credenciais
-  install.bat        # instala deps + registra no Startup do Windows
-  uninstall.bat       # remove do Startup
-  launcher.vbs       # gerado pelo install.bat (gitignored)
+  build/              # icone, ajustes do instalador e checagem do .env
 ```
 
-## Instalação do zero (PC novo)
+## Instalação num PC (PDV, separação)
 
-Esta pasta **não está no git** (`Notificador/` é gitignored de propósito, ver
-`.gitignore` na raiz do repo) — não tem como clonar/`git pull` ela. Pra rodar
-em outro computador, copie a pasta manualmente (pendrive, rede, WeTransfer,
-o que for mais fácil).
+Dois cliques em `Instalar-Notificador-<versão>.exe`. Não precisa de Node, de
+`.env` nem de administrador. Ele instala, abre o app, liga o início automático
+com o Windows e remove o atalho do instalador antigo (`install.bat`).
+Instalar uma versão nova por cima atualiza.
 
-### 1. Pré-requisito: Node.js
+O `.exe` não é assinado: se o SmartScreen aparecer, "Mais informações" →
+"Executar assim mesmo". Exige Windows 10 ou mais novo.
 
-Instale o Node.js LTS (18 ou mais novo) em **https://nodejs.org** — baixe o
-instalador Windows, execute, "Next" em tudo. Confirme no Prompt de Comando:
+**O `.exe` leva o `.env` com as senhas dentro.** Copie por pendrive ou acesso
+remoto; nunca suba para o GitHub nem mande por WhatsApp/e-mail.
+
+O log fica no menu do ícone da bandeja, em "Abrir log".
+
+### Gerar o instalador
+
+Com o `.env` preenchido nesta pasta e Node 22.12+:
 
 ```bash
-node --version
+npm install
+npm run dist
 ```
 
-### 2. Copie a pasta
-
-Copie a pasta `Notificador/` inteira pro PC novo (em qualquer lugar, ex:
-`C:\Notificador\`). **Não precisa copiar `node_modules/`** — se copiar sem
-querer, sem problema, mas ele é reconstruído no passo 4; copiar só deixa a
-transferência mais pesada (o Electron sozinho tem ~200MB).
-
-Arquivos que **precisam** ir: tudo exceto `node_modules/`, `.env` e
-`launcher.vbs` (esses dois últimos são específicos de cada máquina — o
-`.env` principalmente, tem senha).
-
-### 3. Configure o `.env`
-
-Copie `.env.example` para `.env` nesse PC novo e preencha:
-
-```bash
-copy .env.example .env
-```
-
-Edite o `.env` com um editor de texto (Bloco de Notas serve) e preencha
-`NOTIFIER_EMAIL`/`NOTIFIER_PASSWORD` com uma conta `role=picker` válida —
-ver [Configuracao (.env)](#configuracao-env) abaixo. **Nunca** copie o `.env` de
-outra máquina por rede/nuvem sem necessidade — é a senha em texto puro.
-
-### 4. Instale e registre no Windows
-
-Dê duplo-clique em `install.bat`. Ele:
-- roda `npm install` (baixa o Electron e as dependências — precisa de
-  internet nesse passo, ~5min na primeira vez)
-- cria `launcher.vbs` (roda o app sem janela de console)
-- registra esse `.vbs` na pasta Startup do Windows (inicia sozinho no login)
-
-### 5. Pronto
-
-O app já inicia agora e vai iniciar sozinho em todo login do Windows. Ícone
-novo deve aparecer na bandeja do sistema (perto do relógio, pode estar
-escondido na seta "^" de ícones ocultos).
+Sai em `dist/` (gitignored). Trocou alguma senha do `.env`? Gere de novo e
+reinstale nos PCs.
 
 ## Uso manual
 
@@ -145,12 +119,11 @@ npm start
 
 ## Desinstalar
 
-Execute `uninstall.bat` ou delete `AntenorNotifier.vbs` da pasta Startup:
-`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\`
+Configurações do Windows → Aplicativos → Notificador Antenor → Desinstalar.
 
 ## Dependencias
 
-- **Node.js 18+**
+- **Node.js 22.12+** (só para desenvolver e gerar o instalador)
 - **Electron** — janela, bandeja e notificacoes nativas num so processo
 
 ## API
