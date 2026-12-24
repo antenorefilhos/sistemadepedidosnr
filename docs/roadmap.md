@@ -482,6 +482,12 @@ Sem isto no ar, todo cliente cai no CEP.
       "electron", preto, sem cor e engolindo avisos em sequência): trocado
       por uma janela própria no canto, com fila pra não se atropelarem.
       Lógica isolada em `Notificador/escalation.js` com testes (`npm test`).
+- [x] **Instalador do Notificador e pedido agendado sem alerta repetido** (24/12/2026,
+      versão 1.2.0). Um único executável instala tudo, sem Node. O agendado avisa
+      na chegada e só entra na cobrança 1 h antes do horário.
+- [ ] **Notificador em Rust/Tauri, no lugar do Electron.** Motivo: o Electron usa
+      ~226 MB de memória. Em aberto por decisão do Jonathan (24/12/2026); exige
+      instalar Rust e as ferramentas de compilação do Windows nesta máquina.
 - [x] **Integração da Base IBGE CNEFE (Censo 2022) para Geocodificação Local e Reconhecimento de Servidões/Condomínios.**
       Concluído em 20/08/2026 (commit `e417169`). Ingestão oficial dos 158.493 endereços e coordenadas
       porta a porta de Petrópolis (Censo Demográfico 2022) via `scripts/import-ibge-cnefe.ts`.
