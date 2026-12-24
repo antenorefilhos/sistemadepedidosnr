@@ -14,6 +14,16 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.28.0',
+    date: '24/12/2026',
+    title: 'Cliente Entra na Loja com a Conta Google',
+    highlights: [
+      { type: 'feat', description: 'Botão "Continuar com o Google" nas telas de entrar, de criar conta e no fechamento da compra. No primeiro acesso o cliente completa CPF e WhatsApp; depois é só um toque, sem senha para lembrar.' },
+      { type: 'feat', description: 'Quem já tem cadastro com o mesmo Gmail entra direto na conta de sempre, com pedidos e endereços. Em outros casos o site pede a senha uma vez, por segurança.' },
+      { type: 'docs', description: 'Dentro do Instagram e do Facebook o botão não aparece, porque o Google não permite esse login ali. O login com senha continua igual.' },
+    ],
+  },
+  {
     version: '1.27.6',
     date: '24/12/2026',
     title: 'Cupom Já Usado não Trava Mais a Compra',

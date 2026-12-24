@@ -77,6 +77,8 @@ services:
       # envio e no-op. O token e credencial: so no .env da VPS (ver .env.example).
       META_CAPI_ACCESS_TOKEN: ${META_CAPI_ACCESS_TOKEN:-}
       META_PIXEL_ID: ${META_PIXEL_ID:-}
+      # Entrar com Google (loja). Vazio = botao escondido e rota desligada.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       META_CAPI_TEST_EVENT_CODE: ${META_CAPI_TEST_EVENT_CODE:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       CHECKUP_CRON: ${CHECKUP_CRON:-30 6 * * *}
@@ -144,6 +146,7 @@ services:
         VITE_GUEST_CHECKOUT_ENABLED: ${VITE_GUEST_CHECKOUT_ENABLED:-true}
         VITE_PAYMENTS_UI_ENABLED: ${VITE_PAYMENTS_UI_ENABLED:-false}
         VITE_MAPBOX_ACCESS_TOKEN: ${VITE_MAPBOX_ACCESS_TOKEN:-}
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
         VITE_VAPID_PUBLIC_KEY: ${VITE_VAPID_PUBLIC_KEY:-}
     container_name: antenor_storefront
     restart: always

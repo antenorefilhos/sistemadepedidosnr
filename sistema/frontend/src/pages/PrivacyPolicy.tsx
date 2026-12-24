@@ -222,6 +222,12 @@ export default function PrivacyPolicy() {
           bloqueio de cookies de terceiros no navegador.
         </p>
 
+        <p className="mt-3">
+          Se você escolher entrar com sua conta Google, recebemos do Google seu nome, seu e-mail e um código que
+          identifica essa conta, usados apenas para reconhecer você no login. Não recebemos sua senha nem o conteúdo
+          da sua conta Google.
+        </p>
+
         <h2 id="alteracoes" className="mb-2 mt-8 scroll-mt-20 text-lg font-bold">12. Alterações desta política</h2>
         <p>
           A empresa poderá alterar este documento a qualquer momento para adequação legal, operacional ou

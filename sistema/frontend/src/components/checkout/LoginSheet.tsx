@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Loader2, UserCheck, X } from 'lucide-react'
 import { authAPI } from '../../services/api'
 import { loginErrorMessage } from '../../utils/authMessages'
+import { GoogleSignIn } from '../GoogleSignIn'
 import { Input } from '../ui/input'
 import { PasswordInput } from '../ui/password-input'
 import type { User } from '../../contexts/AuthContext'
@@ -74,7 +75,7 @@ export function LoginSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-sheet-title"
-        className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-6"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">
@@ -95,6 +96,8 @@ export function LoginSheet({
             <X size={20} />
           </button>
         </div>
+
+        <GoogleSignIn onLoggedIn={onLoggedIn} />
 
         <form onSubmit={submit} className="mt-4 space-y-3">
           {error && (

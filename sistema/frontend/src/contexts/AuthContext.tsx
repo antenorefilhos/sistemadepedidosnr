@@ -18,6 +18,8 @@ export interface AuthContextData {
   login: (email: string, password: string, destino?: string) => Promise<void>
   register: (data: RegisterPayload, destino?: string) => Promise<void>
   logout: () => void
+  /** Entrou por fora do formulario (Google): grava a sessao e segue para o destino. */
+  enterWithSession: (accessToken: string, user: User, destino?: string) => void
   /** Troca token e dados da sessao (depois de editar o perfil ou a senha), sem sair da pagina. */
   applySession: (accessToken: string, user: User) => void
 }
@@ -135,8 +137,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`
   }, [])
 
+  const enterWithSession = useCallback((accessToken: string, userData: User, destino?: string) => {
+    applySession(accessToken, userData)
+    window.dispatchEvent(new Event('auth:changed'))
+    navigate(destinoSeguro(destino))
+  }, [applySession, navigate])
+
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, isAuthenticated: !!token, login, register, logout, applySession }}>
+    <AuthContext.Provider value={{ user, token, isLoading, isAuthenticated: !!token, login, register, logout, applySession, enterWithSession }}>
       {children}
     </AuthContext.Provider>
   )

@@ -22,8 +22,11 @@ que fecha desce para o histórico com a data e o commit.
 ## Em aberto
 
 - [ ] **Entrar com Google e com Apple na loja.** (pedido em 24/12/2026, a
-      partir de uma cliente que não conseguia recuperar a senha) Nada existe
-      ainda no código. Pontos já levantados:
+      partir de uma cliente que não conseguia recuperar a senha) **Google:
+      publicado em 24/12** (`GoogleIdentityService`, `customerGoogleLogin`,
+      `GoogleSignIn.tsx`; projeto `antenor-e-filhos-518720` no Google Cloud, em
+      produção, sem logotipo para não exigir verificação; `GOOGLE_CLIENT_ID`
+      vazio desliga). Falta testar com conta real. **Apple: não iniciado.** Regras:
       - `customers.cpf` e `whatsapp` são obrigatórios e únicos, e nem Google
         nem Apple informam: no primeiro acesso o cliente completa os dois.
       - Conta que já existe só é ligada por e-mail **verificado** pelo provedor

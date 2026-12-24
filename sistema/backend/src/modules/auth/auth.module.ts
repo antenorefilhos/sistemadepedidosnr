@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt'
 import { PassportModule } from '@nestjs/passport'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
+import { GoogleIdentityService } from './google-identity.service'
 import { JwtStrategy } from '../../common/strategies/jwt.strategy'
 import { resolveJwtSecret } from '../../common/security/jwt-secret'
 import { NotificationsModule } from '../notifications/notifications.module'
@@ -16,7 +17,7 @@ import { NotificationsModule } from '../notifications/notifications.module'
     }),
     NotificationsModule,
   ],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, GoogleIdentityService, JwtStrategy],
   controllers: [AuthController],
   exports: [AuthService, JwtModule],
 })

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { getApiErrorMessage } from '../utils/apiError'
 import { LoadingButton } from '../components/LoadingButton'
+import { GoogleSignIn } from '../components/GoogleSignIn'
 import { AuthHelp, AuthShell } from '../components/AuthShell'
 import { Input } from '../components/ui/input'
 import { PasswordInput } from '../components/ui/password-input'
@@ -57,7 +58,7 @@ export default function Register() {
   const [isLoading, setIsLoading] = useState(false)
   const [searchParams] = useSearchParams()
   const redirect = searchParams.get('redirect') || undefined
-  const { register } = useAuth()
+  const { register, enterWithSession } = useAuth()
 
   const validate = (data: typeof formData) => {
     const errs: Record<string, string> = {}
@@ -118,6 +119,8 @@ export default function Register() {
       <div className="rounded-3xl bg-white p-5 shadow-[0_1px_3px_rgba(35,31,32,0.06)] ring-1 ring-[#E8D7B0]/70 sm:p-8">
         <h1 className="text-2xl font-bold leading-tight text-[#231F20]">Criar conta grátis</h1>
         <p className="mt-1.5 text-sm text-[#5d4f33]">Para acompanhar pedidos, salvar seus endereços e comprar mais rápido.</p>
+
+        <GoogleSignIn onLoggedIn={(token, user) => enterWithSession(token, user, redirect)} />
 
         <form className="mt-5 space-y-6" onSubmit={handleSubmit} noValidate>
           {error && (

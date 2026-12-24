@@ -177,6 +177,8 @@ export class DataPrivacyService {
           whatsapp: `ANON${suffix}`,
           email: `anon-${suffix}@lgpd.local`,
           password: null,
+          // Senao o "Entrar com Google" cairia para sempre na conta excluida.
+          googleId: null,
           resetTokenHash: null,
           resetTokenExpiresAt: null,
           tokenVersion: { increment: 1 },

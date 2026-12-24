@@ -8,6 +8,7 @@ import { CreateAdminDto, UpdateStaffDto } from './dto/create-admin.dto'
 import { CreateCustomerRegisterDto } from './dto/create-customer-register.dto'
 import { CreateGuestCheckoutDto } from './dto/create-guest-checkout.dto'
 import { LoginDto, CustomerLoginDto } from './dto/login.dto'
+import { CustomerGoogleDto } from './dto/customer-google.dto'
 import { CustomerAccountCheckDto, CustomerForgotPasswordDto, ForgotPasswordDto, ResetPasswordDto, SetPasswordDto, UpdateCustomerProfileDto } from './dto/forgot-password.dto'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { RolesGuard } from '../../common/guards/roles.guard'
@@ -202,6 +203,17 @@ export class AuthController {
   })
   customerRegister(@Body() dto: CreateCustomerRegisterDto, @Req() req?: Request) {
     return this.authService.customerRegister(dto, deviceContextFrom(req as never))
+  }
+
+  @Post('customer/google')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ auth: { limit: 10, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Entrar com Google (cliente)',
+    description: 'Recebe o ID token do Google. Devolve a sessao (OK) ou o que falta: NEEDS_PROFILE (CPF e WhatsApp) ou PASSWORD_REQUIRED.',
+  })
+  customerGoogle(@Body() dto: CustomerGoogleDto, @Req() req?: Request) {
+    return this.authService.customerGoogleLogin(dto, deviceContextFrom(req as never))
   }
 
   @Post('customer/guest-checkout')

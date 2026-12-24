@@ -4,6 +4,7 @@ import { CheckCircle2 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { loginErrorMessage } from '../utils/authMessages'
 import { LoadingButton } from '../components/LoadingButton'
+import { GoogleSignIn } from '../components/GoogleSignIn'
 import { AuthBenefits, AuthHelp, AuthShell } from '../components/AuthShell'
 import { buttonVariants } from '../components/ui/button'
 import { Input } from '../components/ui/input'
@@ -27,7 +28,7 @@ export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const { login } = useAuth()
+  const { login, enterWithSession } = useAuth()
 
   const redirect = searchParams.get('redirect') || undefined
   const fromCheckout = Boolean(redirect?.startsWith('/finalizar-compra') || redirect?.startsWith('/checkout'))
@@ -62,6 +63,8 @@ export default function Login() {
             <CheckCircle2 size={18} className="mt-px shrink-0" aria-hidden="true" /> {notice}
           </p>
         )}
+
+        <GoogleSignIn onLoggedIn={(token, user) => enterWithSession(token, user, redirect)} />
 
         <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
           {error && (

@@ -148,6 +148,8 @@ model Customer {
   // token enviado por e-mail, nunca o valor em si.
   resetTokenHash      String?
   resetTokenExpiresAt DateTime?
+  // `sub` da conta Google (24/12/2026). Chave do "Entrar com Google", nunca o e-mail.
+  googleId  String?  @unique
   // JON-138 (Auditoria 360): ver comentario equivalente em Admin.tokenVersion.
   tokenVersion Int @default(0)
   blocked       Boolean  @default(false)

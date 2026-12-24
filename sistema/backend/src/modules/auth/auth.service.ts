@@ -4,12 +4,14 @@ import type { DeviceContext } from '../fraud/fraud.util'
 import { Injectable, Optional, BadRequestException, UnauthorizedException, ConflictException, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { createHash, randomBytes } from 'crypto'
-import { Prisma } from '@prisma/client'
+import { Prisma, type Customer } from '@prisma/client'
 import { PrismaService } from '../../common/prisma.service'
 import { CreateAdminDto, STAFF_MODULES, UpdateStaffDto } from './dto/create-admin.dto'
 import { CreateCustomerRegisterDto } from './dto/create-customer-register.dto'
 import { CreateGuestCheckoutDto } from './dto/create-guest-checkout.dto'
 import { LoginDto, CustomerLoginDto } from './dto/login.dto'
+import { CustomerGoogleDto } from './dto/customer-google.dto'
+import { GoogleIdentityService, type GoogleIdentity } from './google-identity.service'
 import * as bcrypt from 'bcrypt'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
 import { EmailService } from '../notifications/email.service'
@@ -52,6 +54,7 @@ export class AuthService {
     private jwtService: JwtService,
     private emailService: EmailService,
     @Optional() private fraud?: FraudService,
+    @Optional() private google?: GoogleIdentityService,
   ) {}
 
   /**
@@ -328,6 +331,94 @@ export class AuthService {
     await this.assertIdentityAllowed(customer, ctx, customer.id)
     this.rememberIdentity(customer, ctx)
     return this.buildCustomerTokenResponse(customer)
+  }
+
+  /**
+   * Entrar com Google (24/12/2026). Sem estado no servidor: o site reenvia o
+   * mesmo token com o que faltou.
+   *
+   * Uma conta que ja existe so e ligada ao Google com prova de posse:
+   * - e-mail que o Google garante ser da pessoa (gmail/Workspace), a mesma
+   *   regua do "Esqueci a senha", que ja abre a conta a quem le o e-mail; ou
+   * - a senha da conta; ou
+   * - conta de convidado, sem senha: CPF E WhatsApp iguais, como no checkout.
+   */
+  async customerGoogleLogin(dto: CustomerGoogleDto, ctx?: DeviceContext) {
+    if (!this.google) throw new BadRequestException('Entrar com Google não está disponível agora.')
+    const google = await this.google.verify(dto.credential)
+
+    const linked = await this.prisma.customer.findUnique({ where: { googleId: google.sub } })
+    if (linked) return this.finishGoogleLogin(linked, ctx)
+
+    const sameEmail = google.email ? await this.prisma.customer.findUnique({ where: { email: google.email } }) : null
+    if (sameEmail) {
+      if (!google.ownsEmail) {
+        const missing = await this.requirePassword(sameEmail, dto.password)
+        if (missing) return missing
+      }
+      return this.linkGoogle(sameEmail, google, ctx)
+    }
+
+    const name = String(dto.name || google.name).trim().replace(/\s+/g, ' ')
+    if (!dto.cpf || !dto.whatsapp) return { status: 'NEEDS_PROFILE' as const, name, email: google.email }
+
+    const cpf = dto.cpf.replace(/\D/g, '')
+    const whatsapp = dto.whatsapp.replace(/\D/g, '')
+    if (name.length < 3) throw new BadRequestException('Informe seu nome completo.')
+    if (!isValidCpf(cpf)) throw new BadRequestException('CPF inválido. Confira os números.')
+    if (whatsapp.length < 10 || whatsapp.length > 11) throw new BadRequestException('Informe o WhatsApp com DDD.')
+    await this.assertIdentityAllowed({ cpf, whatsapp, email: google.email }, ctx)
+
+    const matches = await this.prisma.customer.findMany({ where: { OR: [{ cpf }, { whatsapp }] }, take: 2 })
+    if (matches.length) {
+      const existing = matches[0]
+      if (matches.length === 1 && existing.password) {
+        const missing = await this.requirePassword(existing, dto.password)
+        if (missing) return missing
+      } else if (matches.length > 1 || existing.cpf !== cpf || existing.whatsapp !== whatsapp) {
+        throw new ConflictException('Esse CPF ou WhatsApp já está em outro cadastro. Use o mesmo CPF e WhatsApp da sua primeira compra, ou fale com a loja.')
+      }
+      return this.linkGoogle(existing, google, ctx)
+    }
+
+    const customer = await this.prisma.customer
+      .create({ data: { name, cpf, whatsapp, email: google.email, googleId: google.sub, origin: 'google' } })
+      .catch((error) => this.rethrowDuplicate(error))
+    return this.finishGoogleLogin(customer, ctx)
+  }
+
+  /** Devolve o que falta quando a conta exige senha; null quando a senha confere. */
+  private async requirePassword(customer: { password: string | null }, password?: string) {
+    if (!customer.password) {
+      throw new ConflictException('Já existe um cadastro com esses dados. Toque em "Esqueci a senha" para criar uma senha e entrar.')
+    }
+    if (!password) return { status: 'PASSWORD_REQUIRED' as const }
+    if (!(await bcrypt.compare(password, customer.password))) throw new BadRequestException('Senha incorreta.')
+    return null
+  }
+
+  private async linkGoogle(customer: Customer, google: GoogleIdentity, ctx?: DeviceContext) {
+    if (customer.googleId) throw new ConflictException('Esta conta já está ligada a outro Google. Entre com ele ou com sua senha.')
+    if (!customer.blocked) await this.assertIdentityAllowed(customer, ctx, customer.id)
+    const updated = customer.blocked
+      ? customer
+      : await this.prisma.customer
+          .update({ where: { id: customer.id }, data: { googleId: google.sub, ...(!customer.email && google.email ? { email: google.email } : {}) } })
+          .catch((error) => this.rethrowDuplicate(error))
+    return this.finishGoogleLogin(updated, ctx)
+  }
+
+  private async finishGoogleLogin(customer: Customer, ctx?: DeviceContext) {
+    const session = this.buildCustomerTokenResponse(customer) // recusa conta suspensa
+    await this.assertIdentityAllowed(customer, ctx, customer.id)
+    this.rememberIdentity(customer, ctx)
+    return { status: 'OK' as const, ...session }
+  }
+
+  /** Dois toques ao mesmo tempo: o banco recusa o segundo (CPF, WhatsApp, e-mail e Google sao unicos). */
+  private rethrowDuplicate(error: unknown): never {
+    if ((error as { code?: string })?.code === 'P2002') throw new ConflictException('Esses dados acabaram de ser cadastrados. Tente entrar de novo.')
+    throw error
   }
 
   /**

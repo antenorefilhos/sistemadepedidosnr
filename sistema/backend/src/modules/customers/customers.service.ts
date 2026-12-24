@@ -21,7 +21,7 @@ type UpdateCustomerDto = Partial<CreateCustomerDto>
 // Strip pos-query (em vez de `select`) pra que campo sensivel novo no model
 // tambem caia aqui sem alguem lembrar de listar.
 function stripSecrets<T extends Record<string, unknown>>(customer: T): T {
-  const { password, resetTokenHash, resetTokenExpiresAt, ...safe } = customer
+  const { password, resetTokenHash, resetTokenExpiresAt, googleId, ...safe } = customer
   // So o fato de ter senha (a conta do cliente mostra "Criar senha" ou
   // "Trocar senha"); o hash nunca sai daqui.
   return { ...safe, hasPassword: Boolean(password) } as unknown as T

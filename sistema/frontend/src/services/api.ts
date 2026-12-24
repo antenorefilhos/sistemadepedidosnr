@@ -388,7 +388,14 @@ export const couponsAPI = {
 }
 
 // Auth
+export type GoogleLoginPayload = { credential: string; name?: string; cpf?: string; whatsapp?: string; password?: string }
+export type GoogleLoginResult =
+  | { status: 'OK'; access_token: string; user: { id: string; name: string; email?: string; cpf?: string; whatsapp?: string } }
+  | { status: 'NEEDS_PROFILE'; name: string; email: string | null }
+  | { status: 'PASSWORD_REQUIRED' }
+
 export const authAPI = {
+  google: (data: GoogleLoginPayload) => api.post<GoogleLoginResult>('/auth/customer/google', data),
   login: (identifier: string, password: string) => api.post('/auth/customer/login', { identifier, password }),
   register: (data: RegisterPayload) => api.post('/auth/customer/register', data),
   guestCheckout: (data: GuestCheckoutPayload) => api.post('/auth/customer/guest-checkout', data),

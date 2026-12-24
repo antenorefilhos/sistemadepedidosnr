@@ -30,7 +30,7 @@ export class CrmService {
     // JON-31: achado na varredura de 09/09/2026 -- findFirst sem select
     // devolvia todo escalar do Customer, hash de senha e token de reset
     // inclusos, pra um endpoint que so precisa mostrar relacionamento.
-    const { password: _password, resetTokenHash: _resetTokenHash, ...safeCustomer } = customer
+    const { password: _password, resetTokenHash: _resetTokenHash, googleId: _googleId, ...safeCustomer } = customer
 
     return {
       customer: safeCustomer,
