@@ -827,7 +827,7 @@ export class PricingService {
       const customerUses = await this.prisma.promotionUsage.count({ where: { couponId: coupon.id, customerId: { in: [customerId, ...linked] } } })
       if (customerUses >= coupon.maxUsesPerCustomer) {
         if (linked.length) await this.fraud?.logEvent(tenantId, 'COUPON', coupon.code, customerId)
-        throw new BadRequestException('Você já usou esse cupom o máximo de vezes permitido.')
+        throw new BadRequestException('Você já aproveitou esse cupom em outra compra.')
       }
     }
     // "So na primeira compra" (29/09/2026), agora por PESSOA (01/10/2026):

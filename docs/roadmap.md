@@ -21,6 +21,20 @@ que fecha desce para o histórico com a data e o commit.
 
 ## Em aberto
 
+- [ ] **Entrar com Google e com Apple na loja.** (pedido em 24/12/2026, a
+      partir de uma cliente que não conseguia recuperar a senha) Nada existe
+      ainda no código. Pontos já levantados:
+      - `customers.cpf` e `whatsapp` são obrigatórios e únicos, e nem Google
+        nem Apple informam: no primeiro acesso o cliente completa os dois.
+      - Conta que já existe só é ligada por e-mail **verificado** pelo provedor
+        (a Apple pode entregar um e-mail mascarado, que não casa com nada).
+        CPF ou WhatsApp de conta existente exige provar a posse dela antes.
+      - Vale o bloqueio do antifraude, igual ao login comum.
+      - Dentro do app (Capacitor) o Google recusa login em WebView: precisa de
+        plugin nativo.
+      - Depende do Jonathan: projeto no Google Cloud (grátis) e Apple Developer
+        (US$ 99/ano, a mesma conta do app iOS). Plano: Google primeiro.
+
 - [ ] **App nativo (Android/iOS) do storefront via Capacitor.** (iniciado
       16/10/2026) Decisão do Jonathan: colocar a loja nas lojas de app sem
       reescrever o frontend. Capacitor envolve o storefront React (já era

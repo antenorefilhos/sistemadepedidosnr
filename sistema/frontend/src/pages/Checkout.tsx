@@ -17,6 +17,7 @@ import {
 } from '../hooks/useCheckout'
 import { formatPrice } from '../utils/format'
 import { getApiErrorMessage } from '../utils/apiError'
+import { quoteWithCouponFallback } from '../utils/couponFallback'
 import { authAPI, deliveryAPI, type CheckoutQuoteResponse, type WhatsAppDispatch } from '../services/api'
 import { Loader2, Banknote, QrCode, CreditCard, Ticket, MapPin, ShoppingBag, Plus, LocateFixed, Store, Truck } from 'lucide-react'
 import { LoadingButton } from '../components/LoadingButton'
@@ -430,11 +431,12 @@ export default function Checkout() {
     }
 
     if (!checkoutSessionIdRef.current) throw new Error('Sessao de checkout nao foi criada')
-    const quoteResponse = await quoteCheckoutSession.mutateAsync({
-      id: checkoutSessionIdRef.current,
+    const sessionId = checkoutSessionIdRef.current
+    const { data: quoteResponse, couponRefused } = await quoteWithCouponFallback((code) => quoteCheckoutSession.mutateAsync({
+      id: sessionId,
       data: {
         customerId: customerId || user?.id,
-        couponCode: couponCode || undefined,
+        couponCode: code,
         deliveryAddressId,
         delivery: getDeliveryPayload(deliveryAddressId),
         // O preco de oferta segue o dia da entrega (02/10/2026): o total da
@@ -442,9 +444,17 @@ export default function Checkout() {
         scheduledFor: scheduledFor || undefined,
         ageConfirmed: isAgeVerified,
       },
-    })
+    }), couponCode)
+    if (couponRefused) {
+      showCouponNotice({
+        tone: 'info',
+        title: `Seu pedido segue sem o cupom ${couponCode}`,
+        message: `${couponRefused} Já tiramos ele para você: confira o total e continue normalmente.`,
+      })
+      removeCoupon()
+    }
     setCheckoutQuote(quoteResponse.data)
-    return quoteResponse.data
+    return { ...quoteResponse.data, couponRefused: Boolean(couponRefused) }
   }, [
     addBackendCartItem,
     cart,
@@ -454,7 +464,9 @@ export default function Checkout() {
     getDeliveryPayload,
     isAgeVerified,
     quoteCheckoutSession,
+    removeCoupon,
     scheduledFor,
+    showCouponNotice,
     user?.id,
   ])
 
@@ -467,20 +479,15 @@ export default function Checkout() {
     ensureCheckoutSession({ customerId: user?.id }).catch(() => null)
   }, [scheduledFor, step, ensureCheckoutSession, user?.id])
 
-  // Cupom aplicado/retirado aqui no checkout: recalcula na hora. Se o
-  // servidor recusar (ex.: ja usado por este cliente), tira o cupom e avisa
-  // no meio da tela -- senao o "Finalizar" falharia sem o cliente entender.
+  // Cupom aplicado/retirado aqui no checkout: recalcula na hora. Cupom
+  // recusado sai sozinho, com aviso (ver quoteWithCouponFallback).
   const lastQuotedCouponRef = useRef(couponCode)
   useEffect(() => {
     if (lastQuotedCouponRef.current === couponCode) return
     lastQuotedCouponRef.current = couponCode
     if (step !== 'payment' || !checkoutSessionIdRef.current) return
-    ensureCheckoutSession({ customerId: user?.id }).catch((error) => {
-      if (!couponCode) return
-      showCouponNotice({ tone: 'error', title: `O cupom ${couponCode} não vale para este pedido`, message: getApiErrorMessage(error, 'Não foi possível aplicar o cupom.') })
-      removeCoupon()
-    })
-  }, [couponCode, step, ensureCheckoutSession, user?.id, showCouponNotice, removeCoupon])
+    ensureCheckoutSession({ customerId: user?.id }).catch(() => null)
+  }, [couponCode, step, ensureCheckoutSession, user?.id])
 
   const payableTotal = checkoutQuote?.price.total ?? total
   const quotedDiscount = checkoutQuote?.price.discountAmount ?? discount
@@ -822,6 +829,8 @@ export default function Checkout() {
         formData.paymentMethod === 'CASH' && formData.needsChange === 'YES' && formData.changeFor ? formData.changeFor : undefined
 
       const quote = await ensureCheckoutSession({ customerId, deliveryAddressId })
+      // O total mudou sem o cupom: o cliente confere antes de finalizar.
+      if (quote.couponRefused) return
       if (!quote.canConfirm) {
         fail(getCheckoutBlockerMessage(quote, nomeDoProdutoNoCarrinho))
         return

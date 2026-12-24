@@ -369,11 +369,19 @@ export const checkoutAPI = {
   cancelSession: (id: string, reason?: string) => api.post(`/checkout/sessions/${id}/cancel`, { reason }),
 }
 
+function storedCustomerId(): string | undefined {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null')?.id || undefined
+  } catch {
+    return undefined
+  }
+}
+
 export const couponsAPI = {
   validate: (code: string, subtotal: number) =>
-    api.get<CouponValidationResult>('/coupons/validate', {
-      params: { code, subtotal },
-    }),
+    // Vai o cliente logado: sem ele o carrinho aceitava cupom que a pessoa já
+    // usou, e a recusa só vinha no fechamento (24/12/2026).
+    api.post<CouponValidationResult>('/coupons/validate', { code, subtotal, customerId: storedCustomerId() }),
   /** Contador de escassez ("restam X de Y") pra cupom com maxUses -- publico. */
   availability: (code: string) =>
     api.get<{ valid: boolean; remaining: number | null; maxUses: number | null }>(`/coupons/${encodeURIComponent(code)}/availability`),

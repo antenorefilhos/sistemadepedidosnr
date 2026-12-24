@@ -14,6 +14,16 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.27.6',
+    date: '24/12/2026',
+    title: 'Cupom Já Usado não Trava Mais a Compra',
+    highlights: [
+      { type: 'fix', description: 'Quando o cupom guardado no carrinho não vale mais para o cliente (já usado, vencido ou só para a primeira compra), o site tira o cupom sozinho, explica com um aviso gentil e deixa a compra seguir. Antes o cliente ficava preso na etapa de entrega.' },
+      { type: 'fix', description: 'Com o cliente logado, o carrinho já avisa na hora se o cupom foi usado, sem esperar o fechamento.' },
+      { type: 'fix', description: 'A carga completa do catálogo espera mais tempo pela resposta do ERP, para não ser interrompida quando ele está lento.' },
+    ],
+  },
+  {
     version: '1.27.5',
     date: '24/12/2026',
     title: 'Avisos de Separação só com a Loja Aberta',
