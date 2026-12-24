@@ -14,6 +14,10 @@ describe('pedido agendado', () => {
     expect(scheduleInfo(at, new Date('2026-12-24T09:00:00Z'))).toEqual({ when: 'hoje 07:00', startAt: null })
   })
 
+  it('usa o horário da loja que vem da API', () => {
+    expect(scheduleInfo(at, new Date('2026-12-24T07:00:00Z'), at)).toEqual({ when: 'hoje 07:00', startAt: 'hoje 07:00' })
+  })
+
   it('sem agendamento não mostra nada', () => {
     expect(scheduleInfo(null)).toBeNull()
     expect(scheduleInfo('lixo')).toBeNull()

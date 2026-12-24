@@ -90,6 +90,8 @@ export interface Order {
   createdAt: string
   /** Horário marcado pelo cliente (entrega ou retirada). Null = o quanto antes. */
   scheduledFor?: string | null
+  /** A partir de quando separar, já contando o horário da loja (vem da API). */
+  alertFrom?: string | null
   /** DAV do Solidcom -- e o numero que se digita no PDV pra puxar o pedido. */
   erpDav?: string | null
   customer?: { id: string; name: string; cpf: string; whatsapp: string }

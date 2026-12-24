@@ -14,6 +14,15 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.27.5',
+    date: '24/12/2026',
+    title: 'Avisos de Separação só com a Loja Aberta',
+    highlights: [
+      { type: 'fix', description: 'Os avisos de pedido para a equipe só saem com a loja aberta, pelo Horário de entrega cadastrado (inclui domingos, feriados e datas especiais). Pedido feito à noite, ou agendado para o começo do dia, avisa na abertura.' },
+      { type: 'fix', description: 'A atualização completa do catálogo (4 vezes ao dia) não é mais pulada quando cai junto com a de hora em hora.' },
+    ],
+  },
+  {
     version: '1.27.4',
     date: '24/12/2026',
     title: 'Abrir Pedido sem Iniciar a Separação',

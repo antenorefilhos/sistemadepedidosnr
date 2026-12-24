@@ -26,6 +26,8 @@ quando a separacao comeca de fato (status vira `PICKING`).
 | 5–10 min | **ATENCAO** | amarelo | Exclamation | 9s |
 | 10 min+ | **CRITICO** | vermelho (pulsando) | Critical Stop | 14s |
 
+- **So avisa com a loja aberta** (horario cadastrado no admin, com feriados). O
+  pedido que chega com a loja fechada avisa na abertura.
 - **Pedido agendado** avisa uma vez quando chega (AGENDADO, azul, com o
   horario marcado) e fica quieto ate 1 h antes do horario. Ai a contagem comeca
   do zero e escala igual a tabela acima.

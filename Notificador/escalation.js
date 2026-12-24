@@ -58,6 +58,9 @@ const AGENDADO = {
 
 // Momento em que a espera do pedido comeca a contar.
 function alertStart(order) {
+  // A API ja manda o momento certo, contando o horario da loja (24/12/2026).
+  const daApi = order.alertFrom ? new Date(order.alertFrom).getTime() : NaN
+  if (!Number.isNaN(daApi)) return daApi
   const criado = new Date(order.createdAt).getTime()
   const marcado = order.scheduledFor ? new Date(order.scheduledFor).getTime() : NaN
   return Number.isNaN(marcado) ? criado : Math.max(criado, marcado - SCHEDULE_LEAD_MS)
@@ -113,6 +116,8 @@ function planNotifications(orders, notified, now = Date.now()) {
   const groups = new Map()
 
   for (const order of waiting) {
+    // Loja fechada: nao avisa nem marca como avisado; na abertura sai tudo.
+    if (order.alertQuiet) continue
     const level = levelOf(order, now)
     const prev = notified.get(order.id)
     const mudouDeNivel = !prev || prev.levelKey !== level.key

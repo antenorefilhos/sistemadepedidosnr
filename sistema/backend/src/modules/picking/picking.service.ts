@@ -9,6 +9,8 @@ import { IntegrationModulesService } from '../integrations/integration-modules.s
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
 import { resolveDateRange } from '../../common/date-range.util'
+import { loadHoursConfig } from '../../common/promo-day'
+import { isStoreOpen, PICKING_LEAD_MS, pickingAlertFrom, pickingArrivalAt } from '../../common/picking-alert'
 import {
   AddItemToOrderDto,
   ConferencePickingTaskDto,
@@ -111,8 +113,16 @@ export class PickingService {
     })
     const taskMap = new Map(tasksByOrder.map(t => [t.orderId, t]))
 
+    // Notificador e app de separacao: a partir de quando cobrar este pedido, e se
+    // a loja esta fechada agora (nada de aviso).
+    const config = await loadHoursConfig(this.prisma)
+    const alertQuiet = !isStoreOpen(config, new Date())
+
     return orders.map(order => ({
       ...order,
+      ...(['PENDING', 'CONFIRMED', 'PICKING_PENDING'].includes(order.status)
+        ? { alertFrom: pickingAlertFrom(config, order), alertQuiet }
+        : {}),
       pickingTask: taskMap.get(order.id) || null,
     }))
   }
@@ -273,43 +283,65 @@ export class PickingService {
    */
   async viewOrder(orderId: string, context: Partial<PickingTenantContext>) {
     const order = await this.findOrderForPicking(orderId, context)
+    const alertFrom = pickingAlertFrom(await loadHoursConfig(this.prisma), order)
     const existing = await this.prisma.pickingTask.findFirst({
       where: { orderId, tenantId: order.tenantId, storeId: order.storeId },
       include: { items: true },
     })
-    if (!existing) return { order, task: null }
+    if (!existing) return { order: { ...order, alertFrom }, task: null }
     const [task] = await this.attachTaskDetails([existing], context)
-    return { order: task.order ?? order, task }
+    return { order: { ...(task.order ?? order), alertFrom }, task }
   }
 
-  /** Agendado: chama a equipe de novo 1 h antes do horario (a chegada ja avisou). */
-  async remindScheduledOrders(now = new Date()): Promise<number> {
-    const leadMs = 3600_000
+  /**
+   * Avisos da equipe que dependem do relogio, so com a loja aberta (24/12/2026):
+   * a chegada de quem comprou com a loja fechada, na abertura; e o lembrete do
+   * agendado, 1 h antes ou na abertura, o que vier depois. Quem compra com a loja
+   * aberta ja avisa na hora (`OrdersService.create`).
+   */
+  async sendDuePickingAlerts(now = new Date()): Promise<number> {
+    const config = await loadHoursConfig(this.prisma)
+    if (!isStoreOpen(config, now)) return 0
+    const hour = 3600_000
     const orders = await this.prisma.order.findMany({
       where: {
         status: { in: ['CONFIRMED', 'PICKING_PENDING'] },
-        scheduledFor: { gt: now, lte: new Date(now.getTime() + leadMs) },
+        OR: [
+          { createdAt: { gte: new Date(now.getTime() - 7 * 24 * hour) } },
+          { scheduledFor: { gt: new Date(now.getTime() - hour), lte: new Date(now.getTime() + PICKING_LEAD_MS) } },
+        ],
       },
       select: {
         id: true, tenantId: true, storeId: true, status: true, paymentStatus: true,
         createdAt: true, scheduledFor: true, _count: { select: { items: true } },
       },
     })
-    // Feito a menos de 1 h do horario: o aviso da chegada ja foi a hora de separar.
-    const candidates = orders.filter((o) => o.createdAt.getTime() < o.scheduledFor!.getTime() - leadMs)
-    if (candidates.length === 0) return 0
-    const sent = await this.prisma.orderEvent.findMany({
-      where: { orderId: { in: candidates.map((o) => o.id) }, type: 'order.picking_reminder_sent' },
-      select: { orderId: true },
+    // Janela de 1 h: atraso maior que isso (API fora do ar) nao vira enxurrada.
+    const justDue = (at: Date) => at <= now && now.getTime() - at.getTime() < hour
+    const due = orders.flatMap((order) => {
+      const arrivalAt = pickingArrivalAt(config, order)
+      const remindAt = pickingAlertFrom(config, order)
+      if (order.scheduledFor && remindAt > arrivalAt && justDue(remindAt)) {
+        return [{ order, type: 'order.picking_reminder_sent', reminder: true }]
+      }
+      if (arrivalAt > order.createdAt && justDue(arrivalAt)) {
+        return [{ order, type: 'order.picking_arrival_sent', reminder: false }]
+      }
+      return []
     })
-    const alreadySent = new Set(sent.map((e) => e.orderId))
-    const due = candidates.filter((o) => !alreadySent.has(o.id))
-    for (const order of due) {
-      // Grava antes de enviar: melhor perder um lembrete que repetir a cada minuto.
-      await this.recordOrderEvent(order, 'order.picking_reminder_sent', { scheduledFor: order.scheduledFor!.toISOString() })
-      await this.notificationsService.notifyPickingTeamNewOrder(order.id, order._count.items, order.scheduledFor, true)
+    if (due.length === 0) return 0
+    const events = await this.prisma.orderEvent.findMany({
+      where: { orderId: { in: due.map((d) => d.order.id) }, type: { in: ['order.picking_reminder_sent', 'order.picking_arrival_sent'] } },
+      select: { orderId: true, type: true },
+    })
+    const sent = new Set(events.map((e) => `${e.orderId}:${e.type}`))
+    const pending = due.filter((d) => !sent.has(`${d.order.id}:${d.type}`))
+    for (const { order, type, reminder } of pending) {
+      // Grava antes de enviar: melhor perder um aviso que repetir a cada minuto.
+      await this.recordOrderEvent(order, type, { scheduledFor: order.scheduledFor?.toISOString() ?? null })
+      await this.notificationsService.notifyPickingTeamNewOrder(order.id, order._count.items, order.scheduledFor, reminder)
     }
-    return due.length
+    return pending.length
   }
 
   async ensureTaskForOrder(

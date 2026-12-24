@@ -636,7 +636,7 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
   const adjustment = orderAdjustment(order)
   const subs = suggestionsOf(order)
   const replyLeft = minutesLeft(subs.lastSent, now)
-  const schedule = scheduleInfo(order.scheduledFor)
+  const schedule = scheduleInfo(order.scheduledFor, new Date(), order.alertFrom)
   const address = order.fulfillmentType === 'PICKUP' ? null : addressLines(order.addressSnapshot)
 
   return (

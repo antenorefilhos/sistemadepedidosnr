@@ -3,7 +3,7 @@ import { Cron } from '@nestjs/schedule'
 import { winstonLogger } from '../../common/logger'
 import { PickingService } from './picking.service'
 
-/** Lembrete de pedido agendado, 1 h antes -- ver `PickingService.remindScheduledOrders`. */
+/** Avisos da equipe com hora marcada -- ver `PickingService.sendDuePickingAlerts`. */
 @Injectable()
 export class ScheduledOrderReminderScheduler {
   private isRunning = false
@@ -15,9 +15,9 @@ export class ScheduledOrderReminderScheduler {
     if (this.isRunning) return
     this.isRunning = true
     try {
-      await this.pickingService.remindScheduledOrders()
+      await this.pickingService.sendDuePickingAlerts()
     } catch (error) {
-      winstonLogger.error(`lembrete_agendado_falhou: ${error instanceof Error ? error.message : String(error)}`)
+      winstonLogger.error(`aviso_separacao_falhou: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
       this.isRunning = false
     }

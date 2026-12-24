@@ -1,5 +1,6 @@
 import { FraudService } from '../fraud/fraud.service'
-import { promoDayFor } from '../../common/promo-day'
+import { loadHoursConfig, promoDayFor } from '../../common/promo-day'
+import { isStoreOpen } from '../../common/picking-alert'
 import { isPrivateIp } from '../../common/real-client-ip'
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common'
 import { CUSTOMER_SAFE_SELECT } from '../../common/customer-safe-select'
@@ -349,6 +350,16 @@ export class OrdersService {
       where: { id },
       include,
     })
+  }
+
+  /** O pedido ja esta gravado: falha aqui nunca pode derrubar a compra. */
+  private async notifyTeamOfArrival(order: { id: string; createdAt: Date; scheduledFor: Date | null; items: unknown[] }) {
+    try {
+      if (!isStoreOpen(await loadHoursConfig(this.prisma), order.createdAt)) return
+      await this.notificationsService.notifyPickingTeamNewOrder(order.id, order.items.length, order.scheduledFor)
+    } catch {
+      // sem push o pedido continua na lista da separacao e no Notificador
+    }
   }
 
   async create(createOrderDto: CreateOrderDto): Promise<CreateOrderResult> {
@@ -702,11 +713,8 @@ export class OrdersService {
 
     // Avisa o celular de quem separa quando o pedido CHEGA (24/12/2026). Antes
     // saia na criacao da tarefa, ou seja, quando alguem ja tinha aberto o pedido.
-    if (order.status === 'CONFIRMED') {
-      this.notificationsService
-        .notifyPickingTeamNewOrder(order.id, order.items.length, order.scheduledFor)
-        .catch(() => {})
-    }
+    // Com a loja fechada, quem avisa e o `sendDuePickingAlerts`, na abertura.
+    if (order.status === 'CONFIRMED') void this.notifyTeamOfArrival(order)
 
     await this.orderOrchestrationService.syncCreatedOrder(
       this.toOrderOrchestrationPayload(order, orchestrationItems, address),

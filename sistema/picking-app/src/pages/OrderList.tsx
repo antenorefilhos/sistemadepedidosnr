@@ -214,7 +214,7 @@ function OrderCard({ order, onTap }: { order: Order; onTap: () => void }) {
   const isSeparated = ['CONFERENCE_PENDING', 'PACKING', 'READY_FOR_CHECKOUT'].includes(order.status)
   const isClosed = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED', 'FAILED_DELIVERY'].includes(order.status)
   const isWaiting = ['PENDING', 'CONFIRMED', 'PICKING_PENDING'].includes(order.status)
-  const schedule = isClosed ? null : scheduleInfo(order.scheduledFor)
+  const schedule = isClosed ? null : scheduleInfo(order.scheduledFor, new Date(), order.alertFrom)
 
   return (
     <button

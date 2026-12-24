@@ -13,10 +13,10 @@ function label(at: Date, now: Date): string {
 }
 
 /** Horário marcado e, se ainda for cedo, a partir de quando separar. Null = pedido sem agendamento. */
-export function scheduleInfo(scheduledFor?: string | null, now = new Date()): { when: string; startAt: string | null } | null {
+export function scheduleInfo(scheduledFor?: string | null, now = new Date(), alertFrom?: string | null): { when: string; startAt: string | null } | null {
   if (!scheduledFor) return null
   const at = new Date(scheduledFor)
   if (Number.isNaN(at.getTime())) return null
-  const start = new Date(at.getTime() - SCHEDULE_LEAD_MS)
+  const start = alertFrom ? new Date(alertFrom) : new Date(at.getTime() - SCHEDULE_LEAD_MS)
   return { when: label(at, now), startAt: start > now ? label(start, now) : null }
 }

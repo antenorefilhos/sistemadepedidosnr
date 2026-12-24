@@ -129,6 +129,15 @@ assert.equal(levelOf(pedido('a', 120), T0).key, 'critico')
   assert.equal(levelOf(p, min(10)).key, 'critico')
 }
 assert.equal(levelOf({ ...pedido('x', 10), scheduledFor: 'lixo' }, T0).key, 'critico', 'data invalida nao silencia')
+// --- loja fechada: nada toca; na abertura avisa e a espera comeca do zero -
+{
+  const notified = new Map()
+  const p = { ...pedido('noite', 0), alertFrom: new Date(min(600)).toISOString() }
+  const niveis = (n, alertQuiet) => planNotifications([{ ...p, alertQuiet }], notified, min(n)).groups.map(g => g.level.key)
+  for (const n of [0, 10, 300, 599]) assert.deepEqual(niveis(n, true), [], 'loja fechada nao avisa')
+  assert.deepEqual(niveis(600, false), ['novo'], 'abriu: avisa')
+  assert.deepEqual(niveis(610, false), ['critico'])
+}
 // T0 = 09:00 na loja
 assert.equal(formatSchedule('2026-08-19T18:30:00Z', T0), 'hoje 15:30')
 assert.equal(formatSchedule('2026-08-20T10:00:00Z', T0), 'amanhã 07:00')

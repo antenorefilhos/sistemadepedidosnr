@@ -1,6 +1,6 @@
 {
   "name": "antenor-notificador",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Notificador Windows — alerta pedidos novos/pendentes na tela",
   "main": "main.js",
