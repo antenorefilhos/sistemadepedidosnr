@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.29.0',
+    date: '26/12/2026',
+    title: 'Esqueceu a Senha? O Cliente Entra com um Código',
+    highlights: [
+      { type: 'feat', description: 'No lugar do link por e-mail, o cliente recebe um código de 6 números, digita na mesma tela e já entra. Criar senha nova virou opcional. Funciona também no fechamento da compra, sem sair do carrinho.' },
+      { type: 'feat', description: 'O site mostra para qual e-mail mandou (fa•••@gmail.com). Se não achar a conta, ou se ela não tiver e-mail, avisa na hora e oferece o WhatsApp da loja.' },
+      { type: 'feat', description: 'O link de senha gerado em Clientes agora vale 24 horas (antes, 1 hora), e o cliente já entra ao salvar a senha. Envie sempre pelo botão do WhatsApp do cadastro, que vai para o número do próprio cliente.' },
+      { type: 'fix', description: 'Os e-mails de recuperação de senha não estavam saindo. Voltaram a funcionar e, se pararem de novo, chega um aviso no Telegram.' },
+    ],
+  },
+  {
     version: '1.28.0',
     date: '24/12/2026',
     title: 'Cliente Entra na Loja com a Conta Google',

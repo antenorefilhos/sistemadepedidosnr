@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Loader2, UserCheck, X } from 'lucide-react'
 import { authAPI } from '../../services/api'
 import { loginErrorMessage } from '../../utils/authMessages'
 import { GoogleSignIn } from '../GoogleSignIn'
+import { CodeLogin } from '../CodeLogin'
 import { Input } from '../ui/input'
 import { PasswordInput } from '../ui/password-input'
 import type { User } from '../../contexts/AuthContext'
@@ -30,6 +30,7 @@ export function LoginSheet({
 }) {
   const [identifier, setIdentifier] = useState(initialIdentifier)
   const [password, setPassword] = useState('')
+  const [withCode, setWithCode] = useState(false)
   const [error, setError] = useState<{ text: string; suggestReset: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -38,6 +39,7 @@ export function LoginSheet({
     if (!open) return
     setIdentifier(initialIdentifier)
     setPassword('')
+    setWithCode(false)
     setError(null)
     const timer = window.setTimeout(() => (initialIdentifier ? passwordRef.current?.focus() : undefined), 150)
     return () => window.clearTimeout(timer)
@@ -99,6 +101,14 @@ export function LoginSheet({
 
         <GoogleSignIn onLoggedIn={onLoggedIn} />
 
+        {withCode ? (
+          <div className="mt-4">
+            <CodeLogin initialIdentifier={identifier} onLoggedIn={(session) => onLoggedIn(session.access_token, session.user)} />
+            <button type="button" onClick={() => setWithCode(false)} className="mt-2 h-11 w-full rounded-xl text-sm font-semibold text-[#5D082A] hover:bg-[#F8F4EA]">
+              Lembrei a senha
+            </button>
+          </div>
+        ) : (
         <form onSubmit={submit} className="mt-4 space-y-3">
           {error && (
             <div className="rounded-xl border border-red-100 bg-red-50 px-3 py-2.5 text-sm text-red-800" role="alert">
@@ -106,10 +116,10 @@ export function LoginSheet({
               {error.suggestReset && (
                 <p className="mt-1 text-red-700">
                   Não lembra?{' '}
-                  <Link to="/esqueci-minha-senha" state={{ identifier }} className="font-bold underline underline-offset-2">
-                    Crie uma senha nova
-                  </Link>
-                  . Seu carrinho fica guardado.
+                  <button type="button" onClick={() => setWithCode(true)} className="font-bold underline underline-offset-2">
+                    Entre com um código por e-mail
+                  </button>
+                  , sem sair daqui.
                 </p>
               )}
             </div>
@@ -135,9 +145,9 @@ export function LoginSheet({
               <label htmlFor="sheet-password" className="text-sm font-semibold text-[#231F20]">
                 Senha
               </label>
-              <Link to="/esqueci-minha-senha" state={{ identifier }} className="text-sm font-semibold text-[#5D082A] hover:underline">
+              <button type="button" onClick={() => setWithCode(true)} className="text-sm font-semibold text-[#5D082A] hover:underline">
                 Esqueci a senha
-              </Link>
+              </button>
             </div>
             <PasswordInput
               ref={passwordRef}
@@ -163,6 +173,7 @@ export function LoginSheet({
             </button>
           )}
         </form>
+        )}
       </div>
     </div>
   )

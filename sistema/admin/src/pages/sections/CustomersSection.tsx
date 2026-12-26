@@ -616,11 +616,11 @@ function CustomerProfile({ id, onClose, onChanged }: { id: string; onClose: () =
                 <div className="mt-3 space-y-2">
                   {reset ? (
                     <div className="rounded-xl border border-black/[0.08] p-3">
-                      <p className="text-xs text-gray-500">Link para {c.hasPassword ? 'trocar a' : 'criar uma'} senha. Vale por 1 hora.</p>
+                      <p className="text-xs text-gray-500">Link para {c.hasPassword ? 'trocar a' : 'criar uma'} senha. Vale por 24 horas.</p>
                       <p className="mt-1 break-all font-mono text-[11px] text-gray-700">{reset.resetUrl}</p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         <a
-                          href={waLink(c.whatsapp, `Olá, ${c.name.split(' ')[0]}! Use este link para ${c.hasPassword ? 'trocar' : 'criar'} sua senha na Antenor & Filhos (vale por 1 hora): ${reset.resetUrl}`)}
+                          href={waLink(c.whatsapp, `Olá, ${c.name.split(' ')[0]}! Use este link para ${c.hasPassword ? 'trocar' : 'criar'} sua senha na Antenor & Filhos (vale por 24 horas): ${reset.resetUrl}`)}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs text-white"

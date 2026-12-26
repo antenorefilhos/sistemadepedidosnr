@@ -73,7 +73,7 @@ export default function Login() {
               {error.suggestReset && (
                 <p className="mt-1 text-red-700">
                   Comprou aqui sem criar senha?{' '}
-                  <Link to="/esqueci-minha-senha" state={{ identifier }} className="font-bold underline underline-offset-2">
+                  <Link to="/esqueci-minha-senha" state={{ identifier, redirect }} className="font-bold underline underline-offset-2">
                     Crie a sua
                   </Link>
                   .
@@ -107,7 +107,7 @@ export default function Login() {
               <label htmlFor="password" className="text-sm font-semibold text-[#231F20]">
                 Senha
               </label>
-              <Link to="/esqueci-minha-senha" state={{ identifier }} className="text-sm font-semibold text-[#5D082A] hover:underline">
+              <Link to="/esqueci-minha-senha" state={{ identifier, redirect }} className="text-sm font-semibold text-[#5D082A] hover:underline">
                 Esqueci a senha
               </Link>
             </div>

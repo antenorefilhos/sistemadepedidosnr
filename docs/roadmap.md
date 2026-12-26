@@ -26,7 +26,7 @@ que fecha desce para o histórico com a data e o commit.
       publicado em 24/12** (`GoogleIdentityService`, `customerGoogleLogin`,
       `GoogleSignIn.tsx`; projeto `antenor-e-filhos-518720` no Google Cloud, em
       produção, sem logotipo para não exigir verificação; `GOOGLE_CLIENT_ID`
-      vazio desliga). Falta testar com conta real. **Apple: não iniciado.** Regras:
+      vazio desliga). Testado com conta real em 24/12. **Apple: adiado pelo Jonathan em 26/12.** Regras:
       - `customers.cpf` e `whatsapp` são obrigatórios e únicos, e nem Google
         nem Apple informam: no primeiro acesso o cliente completa os dois.
       - Conta que já existe só é ligada por e-mail **verificado** pelo provedor
@@ -37,6 +37,11 @@ que fecha desce para o histórico com a data e o commit.
         plugin nativo.
       - Depende do Jonathan: projeto no Google Cloud (grátis) e Apple Developer
         (US$ 99/ano, a mesma conta do app iOS). Plano: Google primeiro.
+
+- [x] **Esqueci a senha com código de 6 números.** (26/12/2026) No lugar do link:
+      `CustomerLoginCodeService`, `CodeLogin.tsx` (também no login do checkout).
+      Sem e-mail ou falha no envio, oferece o WhatsApp da loja. Código automático
+      por WhatsApp fica para depois (exige a API oficial da Meta, paga).
 
 - [ ] **App nativo (Android/iOS) do storefront via Capacitor.** (iniciado
       16/10/2026) Decisão do Jonathan: colocar a loja nas lojas de app sem

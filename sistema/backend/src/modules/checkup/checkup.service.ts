@@ -6,6 +6,7 @@ import { eansWithPhoto } from '../../common/product-photos'
 import { winstonLogger } from '../../common/logger'
 import { AntenorApiService } from '../integrations/antenor-api.service'
 import { TelegramService } from '../notifications/telegram.service'
+import { EmailService } from '../notifications/email.service'
 
 // Check-up diario (pedido do Jonathan, 28/09/2026): "sempre tem um problema
 // que ninguem viu". Cada verificacao aqui e um erro real que ja aconteceu e
@@ -48,6 +49,7 @@ export class CheckupService {
     private readonly prisma: PrismaService,
     private readonly antenorApi: AntenorApiService,
     private readonly telegram: TelegramService,
+    private readonly email: EmailService,
   ) {}
 
   @Cron(process.env.CHECKUP_CRON || '30 6 * * *', { name: 'checkup-diario', timeZone: 'America/Sao_Paulo' })
@@ -170,6 +172,9 @@ export class CheckupService {
         detail: `versão ${cesta.versao} gerada há ${Number.isFinite(hours) ? Math.round(hours) + ' h' : '?'}${fresh ? '' : ' (DESATUALIZADA)'}, ${cesta.itens?.length ?? 0} sugestões para ${ref!.name}`,
       }
     })
+
+    // 26/12: a chave do Resend tinha morrido e ninguem recebia o e-mail de senha.
+    await run('E-mail do site (código para entrar)', () => this.email.checkKey())
 
     // 8) Foto: produto a venda sem nenhuma imagem (mostra "sem foto").
     await run(PHOTO_CHECK, () => this.photoCheck())

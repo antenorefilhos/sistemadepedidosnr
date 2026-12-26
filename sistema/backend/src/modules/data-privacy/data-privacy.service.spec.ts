@@ -141,6 +141,7 @@ describe('DataPrivacyService', () => {
     mockPrisma.$transaction.mockImplementation(async (callback: any) => callback({
       customer: { update: jest.fn().mockResolvedValue({ id: 'customer-1' }) },
       pushSubscription: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      customerLoginCode: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       address: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       customerProfile: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       customerConsent: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -166,6 +167,7 @@ describe('DataPrivacyService', () => {
     mockPrisma.$transaction.mockImplementation(async (callback: any) => callback({
       customer: { update: customerUpdate },
       pushSubscription: { deleteMany: pushDeleteMany },
+      customerLoginCode: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       address: { updateMany: addressUpdateMany },
       customerProfile: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       customerConsent: { updateMany: jest.fn().mockResolvedValue({ count: 3 }) },

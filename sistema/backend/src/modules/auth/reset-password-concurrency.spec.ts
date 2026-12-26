@@ -25,7 +25,7 @@ const build = (recordFound: Record<string, unknown> | null) => {
       }),
     },
   }
-  const service = new AuthService(prisma as never, {} as never, {} as never)
+  const service = new AuthService(prisma as never, { sign: () => 'token' } as never, {} as never)
   return { service, prisma }
 }
 

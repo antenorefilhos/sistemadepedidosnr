@@ -9,6 +9,8 @@ import { CreateCustomerRegisterDto } from './dto/create-customer-register.dto'
 import { CreateGuestCheckoutDto } from './dto/create-guest-checkout.dto'
 import { LoginDto, CustomerLoginDto } from './dto/login.dto'
 import { CustomerGoogleDto } from './dto/customer-google.dto'
+import { CustomerLoginCodeDto, CustomerLoginCodeVerifyDto } from './dto/customer-login-code.dto'
+import { CustomerLoginCodeService } from './customer-login-code.service'
 import { CustomerAccountCheckDto, CustomerForgotPasswordDto, ForgotPasswordDto, ResetPasswordDto, SetPasswordDto, UpdateCustomerProfileDto } from './dto/forgot-password.dto'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { RolesGuard } from '../../common/guards/roles.guard'
@@ -22,6 +24,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly prisma: PrismaService,
+    private readonly loginCodes: CustomerLoginCodeService,
   ) {}
 
   @Post('login')
@@ -203,6 +206,28 @@ export class AuthController {
   })
   customerRegister(@Body() dto: CreateCustomerRegisterDto, @Req() req?: Request) {
     return this.authService.customerRegister(dto, deviceContextFrom(req as never))
+  }
+
+  @Post('customer/login-code')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ auth: { limit: 5, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Pedir codigo de 6 numeros por e-mail (cliente)',
+    description: 'SENT (com o e-mail mascarado), NOT_FOUND, NO_EMAIL ou EMAIL_DOWN.',
+  })
+  customerLoginCode(@Body() dto: CustomerLoginCodeDto) {
+    return this.loginCodes.request(dto.identifier)
+  }
+
+  @Post('customer/login-code/verify')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ auth: { limit: 10, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Entrar com o codigo recebido por e-mail (cliente)',
+    description: 'Devolve a sessao e um passwordToken de uso unico para criar a senha nova, se quiser.',
+  })
+  customerLoginCodeVerify(@Body() dto: CustomerLoginCodeVerifyDto, @Req() req?: Request) {
+    return this.loginCodes.verify(dto.identifier, dto.code, deviceContextFrom(req as never))
   }
 
   @Post('customer/google')

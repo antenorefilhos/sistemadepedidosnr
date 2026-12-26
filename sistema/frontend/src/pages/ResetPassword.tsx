@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { authAPI } from '../services/api'
 import { getApiErrorMessage } from '../utils/apiError'
 import { LoadingButton } from '../components/LoadingButton'
+import { useAuth } from '../hooks/useAuth'
 import { AuthHelp, AuthShell } from '../components/AuthShell'
 import { buttonVariants } from '../components/ui/button'
 import { PasswordInput } from '../components/ui/password-input'
@@ -14,6 +15,7 @@ export default function ResetPassword() {
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token') || ''
   const navigate = useNavigate()
+  const { enterWithSession } = useAuth()
 
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -34,7 +36,9 @@ export default function ResetPassword() {
 
     setIsLoading(true)
     try {
-      await authAPI.resetPassword(token, newPassword)
+      const { data } = await authAPI.resetPassword(token, newPassword)
+      // Ja entra com a senha que acabou de criar (26/12/2026).
+      if (data.access_token && data.user) return enterWithSession(data.access_token, data.user)
       navigate('/entrar', { replace: true, state: { notice: 'Senha criada. Agora é só entrar com ela.' } })
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, 'Não foi possível salvar a senha. Tente de novo.'))
@@ -50,16 +54,16 @@ export default function ResetPassword() {
           <>
             <h1 className="text-2xl font-bold leading-tight text-[#231F20]">Link incompleto</h1>
             <p className="mt-1.5 text-sm leading-relaxed text-[#5d4f33]">
-              Abra o link direto do e-mail, sem cortar o endereço. Se ele já venceu (vale por 1 hora), peça outro.
+              Abra o link direto da mensagem, sem cortar o endereço. Se ele já venceu, entre com um código.
             </p>
             <Link to="/esqueci-minha-senha" className={buttonVariants({ variant: 'primary', className: 'mt-5 h-12 w-full rounded-xl text-[15px]' })}>
-              Pedir outro link
+              Entrar com um código
             </Link>
           </>
         ) : (
           <>
             <h1 className="text-2xl font-bold leading-tight text-[#231F20]">Crie sua senha nova</h1>
-            <p className="mt-1.5 text-sm text-[#5d4f33]">Pelo menos 6 caracteres. Depois é só entrar com ela.</p>
+            <p className="mt-1.5 text-sm text-[#5d4f33]">Pelo menos 6 caracteres. Ao salvar, você já entra na sua conta.</p>
 
             <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
               {error && (
@@ -67,7 +71,7 @@ export default function ResetPassword() {
                   <p className="font-semibold">{error}</p>
                   {/venc|expir|inv[aá]lid|usado/i.test(error) && (
                     <Link to="/esqueci-minha-senha" className="mt-1 inline-block font-bold underline underline-offset-2">
-                      Pedir outro link
+                      Entrar com um código
                     </Link>
                   )}
                 </div>

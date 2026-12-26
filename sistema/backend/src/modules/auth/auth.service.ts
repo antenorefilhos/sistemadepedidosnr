@@ -15,6 +15,7 @@ import { GoogleIdentityService, type GoogleIdentity } from './google-identity.se
 import * as bcrypt from 'bcrypt'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
 import { EmailService } from '../notifications/email.service'
+import { realEmail } from '../../common/customer-email'
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000 // 1 hora
 
@@ -133,6 +134,8 @@ export class AuthService {
 
   /**
    * Mesmo padrao de forgotPassword do admin, mas para clientes do storefront.
+   * Desde 26/12/2026 o site usa o codigo de 6 numeros (CustomerLoginCodeService);
+   * esta rota fica para o site antigo ainda em cache no aparelho do cliente.
    * Aceita e-mail, CPF ou celular (07/10/2026), como o login: quem comprou
    * como convidado lembra do WhatsApp, nao do e-mail. O link vai sempre para
    * o e-mail do cadastro; sem e-mail nao ha como mandar, e a resposta continua
@@ -140,7 +143,7 @@ export class AuthService {
    */
   async customerForgotPassword(identifier: string) {
     const customer = await this.findCustomerByLoginIdentifier(String(identifier || '').trim())
-    if (customer?.email) {
+    if (customer && realEmail(customer.email)) {
       const token = randomBytes(32).toString('hex')
       const tokenHash = createHash('sha256').update(token).digest('hex')
       await this.prisma.customer.update({
@@ -172,7 +175,10 @@ export class AuthService {
     if (claimed.count === 0) {
       throw new BadRequestException('Este link já foi usado ou venceu. Peça um novo.')
     }
-    return { message: 'Senha redefinida com sucesso.' }
+    const message = 'Senha redefinida com sucesso.'
+    if (customer.blocked) return { message }
+    // Ja entra: pedir a senha que a pessoa acabou de criar so atrapalha.
+    return { message, ...this.buildCustomerTokenResponse({ ...customer, password, tokenVersion: customer.tokenVersion + 1 }) }
   }
 
   /**
@@ -409,10 +415,15 @@ export class AuthService {
   }
 
   private async finishGoogleLogin(customer: Customer, ctx?: DeviceContext) {
+    return { status: 'OK' as const, ...(await this.openCustomerSession(customer, ctx)) }
+  }
+
+  /** Sessao de quem ja provou ser o dono da conta (Google, codigo por e-mail). */
+  async openCustomerSession(customer: Customer, ctx?: DeviceContext) {
     const session = this.buildCustomerTokenResponse(customer) // recusa conta suspensa
     await this.assertIdentityAllowed(customer, ctx, customer.id)
     this.rememberIdentity(customer, ctx)
-    return { status: 'OK' as const, ...session }
+    return session
   }
 
   /** Dois toques ao mesmo tempo: o banco recusa o segundo (CPF, WhatsApp, e-mail e Google sao unicos). */
@@ -436,7 +447,7 @@ export class AuthService {
    * digitos, entao busca por CPF OU whatsapp igual e deixa o banco resolver
    * -- ambos sao @unique, so pode bater um customer.
    */
-  private async findCustomerByLoginIdentifier(identifier: string) {
+  async findCustomerByLoginIdentifier(identifier: string) {
     if (!identifier) return null
 
     if (identifier.includes('@')) {

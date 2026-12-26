@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../../common/prisma.service'
+import { realEmail } from '../../common/customer-email'
 
 /**
  * Clientes no admin (29/09/2026): a tela antiga baixava TODOS os pedidos so para
@@ -7,8 +8,6 @@ import { PrismaService } from '../../common/prisma.service'
  * o servidor devolve cada cliente ja com o que ajuda a decidir: quanto comprou,
  * quando comprou por ultimo, se recebe aviso, se tem senha.
  */
-// E-mail inventado no checkout convidado (guest.<whatsapp>@checkout.local): nao e contato.
-const realEmail = (email?: string | null) => (email && !email.endsWith('@checkout.local') ? email : null)
 
 @Injectable()
 export class CustomersAdminService {

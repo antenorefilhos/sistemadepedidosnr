@@ -27,7 +27,8 @@ function stripSecrets<T extends Record<string, unknown>>(customer: T): T {
   return { ...safe, hasPassword: Boolean(password) } as unknown as T
 }
 
-const RESET_TOKEN_TTL_MS = 60 * 60 * 1000 // 1 hora, mesmo padrao do fluxo de auth
+// 24 h (26/12/2026, era 1 h): a loja manda pelo WhatsApp e o cliente nem sempre ve na hora.
+const RESET_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
 
 @Injectable()
 export class CustomersService {
@@ -205,7 +206,7 @@ export class CustomersService {
 
   /**
    * Gera link de redefinicao de senha sob demanda do admin -- mesmo padrao
-   * (hash sha256 do token, TTL de 1h) do auth.service.ts, mas devolve a URL
+   * (hash sha256 do token, aqui com 24 h) do auth.service.ts, mas devolve a URL
    * pra quem chamou em vez de mandar e-mail sozinho: cliente de checkout
    * convidado pode nao ter e-mail cadastrado, so WhatsApp, entao o admin
    * decide o canal (copiar, WhatsApp ou e-mail) na hora.

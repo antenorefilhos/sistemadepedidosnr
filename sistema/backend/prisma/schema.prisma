@@ -161,6 +161,7 @@ model Customer {
   loyaltyAccount LoyaltyAccount?
   campaignDeliveries CampaignDelivery[]
   shoppingLists ShoppingList[]
+  loginCodes CustomerLoginCode[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   // Exclusao de conta a pedido do titular (LGPD, 16/10/2026): quando setado, os
@@ -170,6 +171,21 @@ model Customer {
 
   @@index([tenantId])
   @@map("customers")
+}
+
+// Codigo de 6 numeros para entrar pelo e-mail (26/12/2026). So o HMAC fica aqui.
+model CustomerLoginCode {
+  id         String    @id @default(cuid())
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([customerId, createdAt])
+  @@map("customer_login_codes")
 }
 
 model CustomerProfile {

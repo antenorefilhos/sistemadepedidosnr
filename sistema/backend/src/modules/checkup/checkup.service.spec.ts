@@ -34,7 +34,7 @@ describe('check-up diario', () => {
   })
 
   describe('resumo do Telegram', () => {
-    const svc = new CheckupService({} as never, {} as never, {} as never)
+    const svc = new CheckupService({} as never, {} as never, {} as never, {} as never)
     // 09:30 UTC = 06:30 em Sao Paulo (a hora do cron do check-up).
     const manha = new Date('2026-11-13T09:30:00Z')
 

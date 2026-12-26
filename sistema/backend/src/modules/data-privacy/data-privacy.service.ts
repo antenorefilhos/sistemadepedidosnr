@@ -192,6 +192,7 @@ export class DataPrivacyService {
         select: CUSTOMER_SAFE_SELECT,
       })
       await tx.pushSubscription.deleteMany({ where: { customerId } })
+      await tx.customerLoginCode.deleteMany({ where: { customerId } })
       // 16/10/2026: sem motivo pra reter depois que a conta encerra -- nenhum
       // dos quatro tem obrigacao legal ou interesse de antifraude associado
       // (diferente de Order, que fica, e de identity_signals/fraud_blocks,

@@ -394,17 +394,23 @@ export type GoogleLoginResult =
   | { status: 'NEEDS_PROFILE'; name: string; email: string | null }
   | { status: 'PASSWORD_REQUIRED' }
 
+export type LoginCodeResult = { status: 'SENT'; email: string } | { status: 'NOT_FOUND' | 'NO_EMAIL' | 'EMAIL_DOWN' }
+type SessionUser = { id: string; name: string; email?: string; cpf?: string; whatsapp?: string }
+/** `passwordToken`: uso unico, para criar a senha nova logo depois de entrar. */
+export type LoginCodeSession = { access_token: string; user: SessionUser; passwordToken: string }
+
 export const authAPI = {
   google: (data: GoogleLoginPayload) => api.post<GoogleLoginResult>('/auth/customer/google', data),
   login: (identifier: string, password: string) => api.post('/auth/customer/login', { identifier, password }),
   register: (data: RegisterPayload) => api.post('/auth/customer/register', data),
   guestCheckout: (data: GuestCheckoutPayload) => api.post('/auth/customer/guest-checkout', data),
-  forgotPassword: (identifier: string) => api.post('/auth/customer/forgot-password', { identifier }),
+  requestLoginCode: (identifier: string) => api.post<LoginCodeResult>('/auth/customer/login-code', { identifier }),
+  verifyLoginCode: (identifier: string, code: string) => api.post<LoginCodeSession>('/auth/customer/login-code/verify', { identifier, code }),
   /** Checkout convidado: os dados digitados ja sao de uma conta com senha? (08/10/2026) */
   accountCheck: (data: { whatsapp?: string; cpf?: string; email?: string }) =>
     api.post<{ exists: boolean; via?: 'whatsapp' | 'cpf' | 'email' }>('/auth/customer/account-check', data),
   resetPassword: (token: string, newPassword: string) =>
-    api.post('/auth/customer/reset-password', { token, newPassword }),
+    api.post<{ message: string; access_token?: string; user?: SessionUser }>('/auth/customer/reset-password', { token, newPassword }),
   /** Cliente ja autenticado define a propria senha (conta de convidado nasce sem). */
   setPassword: (newPassword: string, currentPassword?: string) =>
     api.post('/auth/customer/set-password', { newPassword, ...(currentPassword ? { currentPassword } : {}) }),
