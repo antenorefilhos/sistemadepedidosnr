@@ -94,6 +94,8 @@ export interface Order {
   alertFrom?: string | null
   /** DAV do Solidcom -- e o numero que se digita no PDV pra puxar o pedido. */
   erpDav?: string | null
+  /** O ajuste da separação chegou ao ERP? TOO_LATE = o cupom saiu antes. */
+  erpItemsSync?: 'PENDING' | 'SENT' | 'TOO_LATE' | null
   customer?: { id: string; name: string; cpf: string; whatsapp: string }
   /** Antifraude (01/10/2026): HIGH ainda nao conferido = ligar antes de separar. */
   riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | null

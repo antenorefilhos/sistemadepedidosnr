@@ -3,7 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { PrismaService } from '../../common/prisma.service'
 import { PickingService } from './picking.service'
 import { NotificationsService } from '../notifications/notifications.service'
-import { AntenorApiService } from '../integrations/antenor-api.service'
+import { PickedItemsSyncService } from '../integrations/picked-items-sync.service'
 import { IntegrationModulesService } from '../integrations/integration-modules.service'
 
 const mockNotificationsService = {
@@ -11,8 +11,8 @@ const mockNotificationsService = {
   notifyPickingTeamNewOrder: jest.fn().mockResolvedValue(undefined),
 }
 
-const mockAntenorApiService = {
-  updatePickedItems: jest.fn().mockResolvedValue(undefined),
+const mockPickedItemsSync = {
+  sync: jest.fn().mockResolvedValue('sent'),
 }
 
 // syncOption de separacao so dispara quando 'antenorapi' esta ligado; nos testes
@@ -162,7 +162,7 @@ describe('PickingService', () => {
         PickingService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: NotificationsService, useValue: mockNotificationsService },
-        { provide: AntenorApiService, useValue: mockAntenorApiService },
+        { provide: PickedItemsSyncService, useValue: mockPickedItemsSync },
         { provide: IntegrationModulesService, useValue: mockIntegrationModulesService },
       ],
     }).compile()
@@ -426,6 +426,57 @@ describe('sendToCashier fecha a tarefa (29/09/2026)', () => {
       where: { id: 'task-1' },
       data: expect.objectContaining({ status: 'COMPLETED' }),
     }))
+  })
+})
+
+// DAV 102284 (27/12/2026): o ajuste nao chegou ao ERP e ninguem soube.
+describe('sendToCashier leva o ajuste ao ERP (28/12/2026)', () => {
+  const send = async (outcome: 'sent' | 'too_late' | 'offline' | Error) => {
+    const sync = { sync: outcome instanceof Error ? jest.fn().mockRejectedValue(outcome) : jest.fn().mockResolvedValue(outcome) }
+    const svc = new PickingService(mockPrismaService as never, mockNotificationsService as never, sync as never, { isEnabled: jest.fn().mockResolvedValue(true) } as never)
+    mockPrismaService.order.findFirst.mockResolvedValueOnce(baseOrder)
+    mockPrismaService.pickingTask.findFirst.mockResolvedValueOnce({ id: 'task-1', status: 'IN_PROGRESS', completedAt: null, items: [{ status: 'PICKED' }] })
+    mockPrismaService.order.update.mockClear()
+    mockPrismaService.order.update.mockResolvedValueOnce({ ...baseOrder, status: 'READY_FOR_CHECKOUT', erpDav: '102284' })
+    mockPrismaService.orderEvent.create.mockResolvedValueOnce({})
+    return svc.sendToCashier('order-1', {})
+  }
+
+  it.each([
+    ['sent', 'SENT'],
+    ['too_late', 'TOO_LATE'],
+    ['offline', 'PENDING'],
+  ] as const)('%s: o app recebe %s', async (outcome, state) => {
+    await expect(send(outcome)).resolves.toMatchObject({ erpItemsSync: state })
+  })
+
+  it('a pendencia e gravada junto com o status, antes de tentar', async () => {
+    await expect(send(new Error('caiu'))).resolves.toMatchObject({ erpItemsSync: 'PENDING' })
+    expect(mockPrismaService.order.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'READY_FOR_CHECKOUT', erpItemsSync: 'PENDING', erpItemsSyncTries: 0 }),
+    }))
+  })
+})
+
+describe('item em falta sai do total na hora (28/12/2026)', () => {
+  it('ultimo item mexido e o que faltou: total 72,48, e nao 82,46', async () => {
+    const svc = Object.create(PickingService.prototype) as any
+    const items = [{ status: 'PICKED', finalSubtotal: 72.48, subtotal: 71.39 }, { id: 'oi2', status: 'ACTIVE', finalSubtotal: 9.98, subtotal: 9.98 }]
+    const update = jest.fn(({ data }) => Promise.resolve(data))
+    svc.prisma = {
+      pickingTaskItem: { update: jest.fn() },
+      orderItem: { update: jest.fn(({ data }) => Object.assign(items[1], { status: data.status, finalSubtotal: 0 })), findMany: jest.fn().mockResolvedValue(items) },
+      order: { update },
+    }
+    svc.ensureTaskCanReceiveItems = jest.fn().mockResolvedValue({ id: 't1', orderId: 'o1' })
+    svc.getTaskItem = jest.fn().mockReturnValue({ id: 'ti2', orderItemId: 'oi2' })
+    svc.findOrderItemForTask = jest.fn().mockResolvedValue({ id: 'oi2', substitutionPolicy: 'DENY' })
+    svc.findOrderForPicking = jest.fn().mockResolvedValue({ id: 'o1', delivery: 0, discount: 0 })
+    svc.syncSubstitutionStatus = jest.fn()
+    svc.recordOrderEvent = jest.fn()
+    svc.findTask = jest.fn()
+    await svc.markItemMissing('t1', 'ti2', { reason: 'Produto em falta' }, {})
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { subtotal: 72.48, total: 72.48 } }))
   })
 })
 

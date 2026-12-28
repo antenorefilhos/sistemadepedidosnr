@@ -4,6 +4,7 @@ import { AntenorApiService } from './antenor-api.service'
 import { PdvCancellationScheduler } from './pdv-cancellation.scheduler'
 import { PdvPaymentScheduler } from './pdv-payment.scheduler'
 import { OrderSyncRetryScheduler } from './order-sync-retry.scheduler'
+import { PickedItemsSyncService } from './picked-items-sync.service'
 import { IntegrationsOverviewService } from './integrations-overview.service'
 import { IntegrationsService } from './integrations.service'
 import { IntegrationsController } from './integrations.controller'
@@ -33,6 +34,7 @@ import { ProductsModule } from '../products/products.module'
     PdvCancellationScheduler,
     PdvPaymentScheduler,
     OrderSyncRetryScheduler,
+    PickedItemsSyncService,
     IntegrationsOverviewService,
     IntegrationsService,
     HubSpotService,
@@ -46,6 +48,7 @@ import { ProductsModule } from '../products/products.module'
     IntegrationModulesService,
   ],
   exports: [
+    PickedItemsSyncService,
     SolidcomERPService,
     AntenorApiService,
     IntegrationsService,

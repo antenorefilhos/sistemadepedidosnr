@@ -759,6 +759,10 @@ model Order {
   ageVerificationConfirmedAt DateTime?
   /// DAV gerado pelo Solidcom. E o numero que o separador digita no PDV.
   erpDav String?
+  /// Ajuste da separacao no ERP: PENDING | SENT | TOO_LATE (o cupom saiu antes).
+  /// Null = nao passou pelo caixa depois de 28/12/2026. Ver PickedItemsSyncService.
+  erpItemsSync String?
+  erpItemsSyncTries Int @default(0)
   customerSnapshot Json?
   addressSnapshot Json?
   deliverySnapshot Json?

@@ -143,6 +143,21 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
     return () => window.clearInterval(timer)
   }, [waitingCount, taskId])
 
+  // Ajuste ainda nao chegou ao ERP (28/12/2026): a API tenta a cada minuto, e a
+  // tela acompanha para o separador saber a hora de liberar o caixa.
+  const waitingErp = order?.status === 'READY_FOR_CHECKOUT' && order.erpItemsSync === 'PENDING'
+  useEffect(() => {
+    if (!waitingErp) return
+    const timer = window.setInterval(async () => {
+      try {
+        const { data } = await pickerApi.viewOrder(orderId)
+        setOrder(data.order)
+        if (data.order.erpItemsSync === 'SENT') toast.success('O ajuste chegou ao caixa', { duration: 5000 })
+      } catch { /* tenta de novo na proxima volta */ }
+    }, 10000)
+    return () => window.clearInterval(timer)
+  }, [waitingErp, orderId])
+
   // Abrir e so olhar: a separacao comeca aqui, na primeira acao em um item.
   // Repetir e seguro -- a API devolve a tarefa que ja existe.
   const beginPicking = async (taskItem: PickingTaskItem): Promise<{ taskId: string; itemId: string }> => {
@@ -598,7 +613,8 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
       })
       setOrder(data)
       if (task) setTask({ ...task, status: 'COMPLETED' })
-      toast.success('Pedido enviado ao caixa')
+      if (data.erpItemsSync === 'PENDING') toast.error('Pedido enviado, mas o ajuste ainda não chegou ao caixa', { duration: 6000 })
+      else toast.success('Pedido enviado ao caixa')
       setSendConfirm(false)
       setReviewMode(false)
     } catch (err: any) {
@@ -980,6 +996,18 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
                 <div className="flex h-11 items-center justify-center gap-2 rounded-xl border border-green-200 bg-green-50 text-sm font-semibold text-green-700">
                   <Check size={16} /> {PAST_CASHIER_LABEL[order.status]}
                 </div>
+                {waitingErp && (
+                  <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                    <p className="font-semibold">Espere para passar no caixa</p>
+                    <p>Os pesos e as faltas ainda não chegaram ao PDV. Estamos tentando de novo a cada minuto. Com pressa? Confira item por item com esta tela.</p>
+                  </div>
+                )}
+                {order.erpItemsSync === 'TOO_LATE' && ['READY_FOR_CHECKOUT', 'READY_FOR_DELIVERY', 'READY_FOR_PICKUP'].includes(order.status) && (
+                  <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2.5 text-sm text-red-900">
+                    <p className="font-semibold">Confira o cupom antes de entregar</p>
+                    <p>Ele saiu antes de o ajuste ser confirmado. Compare faltas, trocas e pesos com esta tela.</p>
+                  </div>
+                )}
                 {finishNext && (
                   <button onClick={handleFinishOrder} disabled={actionLoading} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gray-900 font-semibold text-white disabled:opacity-60">
                     {actionLoading ? <Loader2 size={16} className="animate-spin" /> : <><Check size={16} /> {finishNext.label}</>}

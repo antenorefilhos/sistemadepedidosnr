@@ -3,8 +3,7 @@ import { CUSTOMER_SAFE_SELECT } from '../../common/customer-safe-select'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../../common/prisma.service'
 import { NotificationsService } from '../notifications/notifications.service'
-import { Logger } from '@nestjs/common'
-import { AntenorApiService } from '../integrations/antenor-api.service'
+import { PickedItemsSyncService } from '../integrations/picked-items-sync.service'
 import { IntegrationModulesService } from '../integrations/integration-modules.service'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
@@ -40,6 +39,9 @@ type OrderForPicking = Prisma.OrderGetPayload<{
   include: { customer: { select: typeof CUSTOMER_SAFE_SELECT }; items: { include: { product: true } } }
 }>
 
+/** Quanto o "Enviar ao caixa" espera a confirmacao do ERP antes de responder. */
+const ERP_SYNC_WAIT_MS = 6000
+
 const FINAL_ITEM_STATUSES = ['PICKED', 'MISSING', 'SUBSTITUTED', 'CANCELLED']
 
 // Pedido que ja foi para o caixa esta (ou vai estar) faturado no PDV: a
@@ -61,12 +63,10 @@ const PAST_CASHIER_STATUSES = [
 
 @Injectable()
 export class PickingService {
-  private readonly logger = new Logger(PickingService.name)
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
-    private readonly antenorApi: AntenorApiService,
+    private readonly pickedItemsSync: PickedItemsSyncService,
     private readonly integrationModules: IntegrationModulesService,
   ) {}
 
@@ -169,6 +169,8 @@ export class PickingService {
     if (deliveryInstructions !== undefined) {
       updateData.deliveryInstructions = deliveryInstructions || null
     }
+    const syncToErp = await this.integrationModules.isEnabled('antenorapi')
+    if (syncToErp) Object.assign(updateData, { erpItemsSync: 'PENDING', erpItemsSyncTries: 0 })
 
     const updated = await this.prisma.order.update({
       where: { id: order.id },
@@ -183,49 +185,17 @@ export class PickingService {
 
     this.notificationsService.notifyOrderStatusChange(order.id, 'READY_FOR_CHECKOUT').catch(() => {})
 
-    // Sincroniza peso ajustado e corte de volta pro ERP (JON-29), pra o
-    // operador do caixa nao ter que reconferir tudo na mao ao importar o DAV.
-    // Best-effort: erro aqui nao pode travar o pedido de ir pro caixa fisico,
-    // e nao ha fila de retentativa -- se falhar, o operador so perde a
-    // comodidade, ajusta na mao como fazia antes.
-    if (updated.erpDav && (await this.integrationModules.isEnabled('antenorapi'))) {
-      // Agrupado por erpProductId antes de mandar: o mesmo produto pode virar
-      // DUAS linhas em order_items (ex.: separador adiciona "mais um" do
-      // mesmo item durante a separacao, em vez de aumentar a quantidade da
-      // linha existente). Mandar as duas linhas separadas pro PUT faria o
-      // ERP receber duas entradas com o mesmo cdProduto -- a ultima venceria
-      // e a quantidade real ficaria pela metade, sem erro nenhum aparecer.
-      const porProduto = new Map<number, { quantidade: number; cutReason?: string; algumAtivo: boolean }>()
-      for (const item of updated.items) {
-        const erpProductId = item.product?.erpProductId
-        if (erpProductId == null) continue
-
-        const cortado = item.status === 'MISSING'
-        const atual = porProduto.get(erpProductId) || { quantidade: 0, algumAtivo: false }
-        if (!cortado) {
-          atual.quantidade += Number(item.fulfilledQuantity ?? item.quantity)
-          atual.algumAtivo = true
-        } else if (!atual.cutReason) {
-          atual.cutReason = item.cutReason || undefined
-        }
-        porProduto.set(erpProductId, atual)
-      }
-
-      const itensComErp = Array.from(porProduto.entries()).map(([erpProductId, dados]) => ({
-        erpProductId,
-        quantidade: dados.quantidade,
-        cancelado: !dados.algumAtivo,
-        motivoCorte: !dados.algumAtivo ? dados.cutReason : undefined,
-      }))
-
-      if (itensComErp.length > 0) {
-        this.antenorApi.updatePickedItems(updated.erpDav, itensComErp).catch((error) => {
-          this.logger.warn(`Falha ao sincronizar itens separados do pedido ${order.id} no ERP`, error)
-        })
-      }
-    }
-
-    return updated
+    // Peso, corte e troca vao ao ERP antes de o caixa puxar o DAV (JON-29). A
+    // marca PENDING foi gravada junto com o status: se esta tentativa falhar, a
+    // fila insiste. Espera um pouco para o separador ja saber se chegou.
+    if (!syncToErp) return updated
+    let timer: NodeJS.Timeout | undefined
+    const result = await Promise.race([
+      this.pickedItemsSync.sync(order.id).catch(() => 'failed' as const),
+      new Promise<'waiting'>((resolve) => { timer = setTimeout(() => resolve('waiting'), ERP_SYNC_WAIT_MS) }),
+    ])
+    clearTimeout(timer)
+    return { ...updated, erpItemsSync: result === 'sent' ? 'SENT' : result === 'too_late' ? 'TOO_LATE' : 'PENDING' }
   }
 
   async listEligibleOrders(context: Partial<PickingTenantContext>, limit = 50) {
@@ -601,6 +571,10 @@ export class PickingService {
       }),
     ])
 
+    // 28/12/2026 (DAV 102284): sem isto, o item em falta continuava somado no
+    // total quando nada era separado depois dele.
+    await this.recalculateOrderTotals(task.orderId)
+
     // 08/10/2026: item em falta deixou de pôr o pedido em "aguardando o
     // cliente" -- ninguem falava com ele. A espera comeca quando o separador
     // manda as trocas sugeridas pelo WhatsApp (sendSuggestions).
@@ -841,12 +815,9 @@ export class PickingService {
         }
       })
 
-    // Nao parte de order.total: ele so e recalculado quando se separa um item,
-    // e markItemMissing nao recalcula -- entao o total ora ainda inclui o item
-    // faltante (21/10/2026: mensagem inflada), ora ja o exclui porque outro
-    // item foi separado depois (pedido 102177, 05/11/2026: o item saia
-    // descontado duas vezes, R$ 50,84 em vez de R$ 75,74). Soma os itens: o que
-    // faltou fica de fora, o resto vale pelo peso/preco final.
+    // Nao desconta o item faltante de order.total, que ja o exclui (pedido
+    // 102177, 05/11/2026: descontado duas vezes, R$ 50,84 em vez de R$ 75,74).
+    // Soma os itens: o que faltou fica de fora, o resto vale pelo peso/preco final.
     const itemsTotal = order.items.reduce((sum, item) => {
       if (['MISSING', 'CANCELLED', 'SUBSTITUTED'].includes(item.status)) return sum
       return sum + (this.numberValue(item.finalSubtotal) ?? item.subtotal)

@@ -14,6 +14,16 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.29.2',
+    date: '28/12/2026',
+    title: 'O Ajuste da Separação Não se Perde Mais no Caminho do Caixa',
+    highlights: [
+      { type: 'fix', description: 'Se a conexão com o caixa falhar quando o pedido é enviado, o sistema tenta de novo a cada minuto até os pesos, faltas e trocas chegarem. Antes tentava uma vez só, e o caixa podia cobrar item em falta.' },
+      { type: 'feat', description: 'Enquanto o ajuste não chega, o app de separação mostra "Espere para passar no caixa". Se demorar, vem um aviso no Telegram, e outro quando chegar. Se o cupom sair antes, o app pede para conferir.' },
+      { type: 'fix', description: 'Item marcado em falta sai do total do pedido na hora. Em alguns pedidos o valor dele continuava somado.' },
+    ],
+  },
+  {
     version: '1.29.1',
     date: '28/12/2026',
     title: 'Código no Spam? O Site Diz Onde Procurar',

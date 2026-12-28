@@ -417,9 +417,8 @@ export class AntenorApiService {
    * boa parte do ganho de ter separacao pelo celular.
    *
    * Chamado no fim da separacao (`sendToCashier`), antes do pedido ir pro
-   * caixa. Best-effort de proposito: falha aqui nao pode bloquear o pedido de
-   * seguir pro caixa fisico -- o operador so perde a comodidade de nao
-   * reajustar na mao, nao perde a venda.
+   * caixa. Quem chama e o PickedItemsSyncService, que repete ate chegar.
+   * `already_invoiced`: o cupom saiu antes, nao ha mais o que atualizar.
    */
   async updatePickedItems(
     identificador: string | number,
@@ -429,7 +428,7 @@ export class AntenorApiService {
       cancelado?: boolean
       motivoCorte?: string
     }>,
-  ): Promise<void> {
+  ): Promise<'updated' | 'already_invoiced'> {
     try {
       await this.cliente.put(
         `/api/integracao/pedidos/${encodeURIComponent(String(identificador))}/itens`,
@@ -444,6 +443,7 @@ export class AntenorApiService {
         },
       )
       this.logger.log(`Itens do pedido ${identificador} sincronizados no ERP apos separacao`)
+      return 'updated'
     } catch (error) {
       const status = (error as AxiosError)?.response?.status
 
@@ -452,7 +452,7 @@ export class AntenorApiService {
       // atualizar na retaguarda.
       if (status === 409) {
         this.logger.warn(`Pedido ${identificador} ja faturado no PDV -- sync de itens ignorado.`)
-        return
+        return 'already_invoiced'
       }
       if (status === 404) {
         throw new OrderNotFoundInErpError(String(identificador))

@@ -243,6 +243,10 @@ function OrderCard({ order, onTap }: { order: Order; onTap: () => void }) {
         </div>
       </div>
 
+      {order.status === 'READY_FOR_CHECKOUT' && order.erpItemsSync === 'PENDING' && (
+        <p className="mb-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900">Espere: o ajuste ainda não chegou ao caixa</p>
+      )}
+
       {schedule && (
         <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-800">
           <CalendarClock size={14} className="shrink-0" />
