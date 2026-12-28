@@ -44,6 +44,17 @@ describe('CodeLogin', () => {
     expect(screen.getByRole('link', { name: /whatsapp/i }).getAttribute('href')).toContain('wa.me/24999990000?text=')
   })
 
+  it.each([
+    ['eo•••@live.com', 'Lixo Eletrônico'],
+    ['an•••@hotmail.com', 'Lixo Eletrônico'],
+    ['fa•••@gmail.com', 'Spam'],
+  ])('%s: aponta a pasta %s', async (email, folder) => {
+    requestLoginCode.mockResolvedValue({ data: { status: 'SENT', email } })
+    render(<CodeLogin initialIdentifier="24999990000" onLoggedIn={vi.fn()} />)
+    await pedir()
+    expect(screen.getByText(folder)).toBeTruthy()
+  })
+
   it('codigo errado limpa o campo e deixa tentar de novo', async () => {
     requestLoginCode.mockResolvedValue({ data: { status: 'SENT', email: 'fa•••@gmail.com' } })
     verifyLoginCode.mockRejectedValue({ response: { status: 400, data: { message: 'Código errado ou vencido.' } } })

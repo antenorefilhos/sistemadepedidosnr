@@ -25,6 +25,9 @@ const PROBLEMS = {
   },
 }
 
+/** Como o cliente ve a pasta de spam no e-mail dele: o Outlook a chama de Lixo Eletronico. */
+const junkFolder = (email: string) => (/@(hotmail|live|outlook|msn)\./i.test(email) ? 'Lixo Eletrônico' : 'Spam')
+
 /**
  * Entrar com codigo de 6 numeros por e-mail (26/12/2026). Serve a tela
  * "Esqueci a senha" e o login dentro do checkout, para o cliente nao sair da
@@ -117,9 +120,14 @@ export function CodeLogin({ initialIdentifier = '', onLoggedIn }: { initialIdent
           void enter(code)
         }}
       >
-        <p className="text-sm leading-relaxed text-[#5d4f33]" role="status">
-          Enviamos 6 números para <strong className="text-[#231F20]">{sentTo}</strong>. Chega em até um minuto; olhe também o spam.
-        </p>
+        <div className="space-y-3" role="status">
+          <p className="text-sm leading-relaxed text-[#5d4f33]">
+            Enviamos 6 números para <strong className="text-[#231F20]">{sentTo}</strong>. Chega em até um minuto.
+          </p>
+          <p className="rounded-xl bg-[#F8F4EA] px-3 py-2.5 text-sm leading-relaxed text-[#231F20]">
+            Não achou? Olhe na pasta <strong>{junkFolder(sentTo)}</strong> do seu e-mail.
+          </p>
+        </div>
         {errorBox}
         <div>
           <label htmlFor="login-code" className="mb-1.5 block text-sm font-semibold text-[#231F20]">

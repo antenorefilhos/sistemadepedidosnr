@@ -14,6 +14,14 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.29.1',
+    date: '28/12/2026',
+    title: 'Código no Spam? O Site Diz Onde Procurar',
+    highlights: [
+      { type: 'fix', description: 'Depois de mandar o código para entrar, o site mostra em destaque a pasta onde ele pode ter caído: "Lixo Eletrônico" para quem usa Hotmail, Live ou Outlook, e "Spam" nos outros.' },
+    ],
+  },
+  {
     version: '1.29.0',
     date: '26/12/2026',
     title: 'Esqueceu a Senha? O Cliente Entra com um Código',
