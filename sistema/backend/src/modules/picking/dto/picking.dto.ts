@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsDateString, IsIn, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min } from 'class-validator'
+import { IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator'
 
 export class CreatePickingTaskDto {
   @IsString()
@@ -38,6 +38,13 @@ export class PickerPersonDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean
+
+  /** Codigo de vendedor no ERP; null apaga. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  erpCode?: number | null
 }
 
 export class PickPickingItemDto {

@@ -26,6 +26,8 @@ describe('PickedItemsSyncService', () => {
   const build = (orders: Record<string, { erpItemsSync?: string; erpDav?: string | null; erpItemsSyncTries?: number }>) => {
     const rows = Object.fromEntries(Object.entries(orders).map(([id, o]) => [id, { erpItemsSync: 'PENDING', erpDav: `dav-${id}`, erpItemsSyncTries: 0, items: [item(1, 'PICKED', 1)], ...o }]))
     const prisma = {
+      pickingTask: { findFirst: jest.fn().mockResolvedValue({ pickerPersonId: 'p1' }) },
+      pickerPerson: { findUnique: jest.fn().mockResolvedValue({ name: 'Ana', erpCode: null }) },
       order: {
         findUnique: jest.fn(({ where }) => Promise.resolve({ ...rows[where.id] })),
         findMany: jest.fn(() => Promise.resolve(Object.keys(rows).map((id) => ({ id })))),
@@ -35,8 +37,19 @@ describe('PickedItemsSyncService', () => {
     const api = { updatePickedItems: jest.fn().mockResolvedValue('updated') }
     const telegram = { send: jest.fn().mockResolvedValue(true) }
     const modules = { isEnabled: jest.fn().mockResolvedValue(true) }
-    return { service: new PickedItemsSyncService(prisma as never, api as never, modules as never, telegram as never), rows, api, telegram, modules }
+    return { service: new PickedItemsSyncService(prisma as never, api as never, modules as never, telegram as never), prisma, rows, api, telegram, modules }
   }
+
+  it('manda quem separou so quando a pessoa tem codigo no ERP', async () => {
+    const { service, api, prisma } = build({ a: {}, b: {}, c: {} })
+    await service.sync('a')
+    expect(api.updatePickedItems).toHaveBeenLastCalledWith('dav-a', expect.any(Array), undefined)
+    prisma.pickerPerson.findUnique.mockResolvedValue({ name: 'Ana', erpCode: 2 })
+    await service.sync('b')
+    expect(api.updatePickedItems).toHaveBeenLastCalledWith('dav-b', expect.any(Array), { codigo: 2, nome: 'Ana' })
+    prisma.pickingTask.findFirst.mockRejectedValue(new Error('banco'))
+    expect(await service.sync('c')).toBe('sent')
+  })
 
   it('API fora do ar: fica pendente, avisa uma vez so e confirma quando chega', async () => {
     const { service, rows, api, telegram } = build({ a: {} })

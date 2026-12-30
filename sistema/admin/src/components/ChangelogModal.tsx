@@ -14,6 +14,14 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.33.0',
+    date: '30/12/2026',
+    title: 'Quem Separou Também no Solidcon',
+    highlights: [
+      { type: 'feat', description: 'Em Separação, "Quem separa" aceita o código de vendedor de cada pessoa. Com o código preenchido, o pedido chega ao Solidcon com o nome de quem separou no campo Vendedor.' },
+    ],
+  },
+  {
     version: '1.32.0',
     date: '30/12/2026',
     title: 'Quem Separou Cada Pedido',

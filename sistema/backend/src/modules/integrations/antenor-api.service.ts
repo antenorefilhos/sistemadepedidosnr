@@ -1,3 +1,4 @@
+import { winstonLogger } from '../../common/logger'
 import { parseErpBusinessDateEnd } from '../../common/business-window'
 import { Injectable, Logger } from '@nestjs/common'
 import axios, { AxiosError, AxiosInstance } from 'axios'
@@ -428,9 +429,10 @@ export class AntenorApiService {
       cancelado?: boolean
       motivoCorte?: string
     }>,
+    separador?: { codigo: number; nome: string },
   ): Promise<'updated' | 'already_invoiced'> {
     try {
-      await this.cliente.put(
+      const { data } = await this.cliente.put<{ separadorGravado?: boolean; separadorMotivo?: string } | undefined>(
         `/api/integracao/pedidos/${encodeURIComponent(String(identificador))}/itens`,
         {
           loja: this.loja,
@@ -440,8 +442,13 @@ export class AntenorApiService {
             cancelado: Boolean(item.cancelado),
             ...(item.motivoCorte ? { motivoCorte: item.motivoCorte } : {}),
           })),
+          // Vai no campo Vendedor do pedido (JON-290). Codigo recusado nao impede os itens.
+          ...(separador ? { separador } : {}),
         },
       )
+      if (separador && data?.separadorGravado !== true) {
+        winstonLogger.warn('separador_nao_gravado_erp', { pedido: identificador, codigo: separador.codigo, motivo: data?.separadorMotivo ?? 'SEM_RESPOSTA' })
+      }
       this.logger.log(`Itens do pedido ${identificador} sincronizados no ERP apos separacao`)
       return 'updated'
     } catch (error) {

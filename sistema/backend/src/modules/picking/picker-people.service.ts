@@ -6,6 +6,7 @@ import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-cont
 type Context = Partial<Pick<TenantContext, 'tenantId' | 'storeId'>>
 
 const PUBLIC = { id: true, name: true } as const
+const ADMIN = { ...PUBLIC, active: true, erpCode: true } as const
 const cleanName = (name: string) => String(name || '').trim().replace(/\s+/g, ' ')
 
 /** Nomes que o app de separacao mostra em "Quem vai separar?" (30/12/2026). */
@@ -18,7 +19,7 @@ export class PickerPeopleService {
   }
 
   list(context: Context) {
-    return this.prisma.pickerPerson.findMany({ where: tenantStoreWhere(context), select: { ...PUBLIC, active: true }, orderBy: [{ active: 'desc' }, { name: 'asc' }] })
+    return this.prisma.pickerPerson.findMany({ where: tenantStoreWhere(context), select: ADMIN, orderBy: [{ active: 'desc' }, { name: 'asc' }] })
   }
 
   async findActive(id: string, context: Context) {
@@ -31,14 +32,18 @@ export class PickerPeopleService {
     const name = await this.availableName(rawName, context)
     return this.prisma.pickerPerson.create({
       data: { name, tenantId: context.tenantId || DEFAULT_TENANT_ID, storeId: context.storeId || DEFAULT_STORE_ID },
-      select: { ...PUBLIC, active: true },
+      select: ADMIN,
     })
   }
 
-  async update(id: string, data: { name?: string; active?: boolean }, context: Context) {
+  async update(id: string, data: { name?: string; active?: boolean; erpCode?: number | null }, context: Context) {
     await this.assertExists(id, context)
     const name = data.name === undefined ? undefined : await this.availableName(data.name, context, id)
-    return this.prisma.pickerPerson.update({ where: { id }, data: { name, active: data.active }, select: { ...PUBLIC, active: true } })
+    if (data.erpCode) {
+      const other = await this.prisma.pickerPerson.findFirst({ where: { ...tenantStoreWhere(context), erpCode: data.erpCode, id: { not: id } }, select: { name: true } })
+      if (other) throw new BadRequestException(`O código ${data.erpCode} já é de ${other.name}.`)
+    }
+    return this.prisma.pickerPerson.update({ where: { id }, data: { name, active: data.active, erpCode: data.erpCode }, select: ADMIN })
   }
 
   /** O pedido guarda a copia do nome, entao apagar nao mexe no que ja foi separado. */

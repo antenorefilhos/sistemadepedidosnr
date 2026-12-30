@@ -2124,11 +2124,13 @@ export interface PickerPerson {
   id: string
   name: string
   active: boolean
+  /** Codigo de vendedor no Solidcon; sem ele o nome nao vai para la. */
+  erpCode?: number | null
 }
 export const pickerPeopleAPI = {
   list: () => api.get<PickerPerson[]>('/admin/picking/people'),
   create: (name: string) => api.post<PickerPerson>('/admin/picking/people', { name }),
-  update: (id: string, data: { name?: string; active?: boolean }) => api.put<PickerPerson>(`/admin/picking/people/${id}`, data),
+  update: (id: string, data: { name?: string; active?: boolean; erpCode?: number | null }) => api.put<PickerPerson>(`/admin/picking/people/${id}`, data),
   remove: (id: string) => api.delete(`/admin/picking/people/${id}`),
   /** Diz ou corrige quem separou um pedido. */
   identify: (taskId: string, personId: string) => api.post(`/admin/picking/tasks/${taskId}/identify`, { personId }),

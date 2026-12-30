@@ -884,6 +884,8 @@ model PickerPerson {
   storeId   String   @default("store_default")
   name      String
   active    Boolean  @default(true)
+  /// Codigo de vendedor no ERP (tbVendedor). Vazio = nao vai no pedido de la.
+  erpCode   Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

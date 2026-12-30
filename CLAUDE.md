@@ -1244,7 +1244,7 @@ Tempo do pedido (`admin/src/utils/orderTimes.ts`): a hora do cupom vem do PDV e 
 
 A equipe usa **uma conta só** no app de separação ("Separador 01"), então `picking_tasks.assignedToId` não diz quem separou. A pessoa vem de `picker_people` (cadastro em Separação > Quem separa: incluir, renomear, ocultar, apagar), escolhida no app antes de começar, e fica em `picking_tasks.pickerPersonId/pickerName`. O **nome é cópia de propósito**: apagar ou renomear a pessoa não muda pedido antigo. Regras: abrir o pedido continua sem gravar nada; sem nenhum nome ativo o app não pergunta; depois do caixa só o admin corrige o nome. O histórico usa o nome da pessoa nos registros do app (`pickerNames`, `order-insights.ts`).
 
-No ERP, segundo a consulta do ORQ-API ao DORSAL, "Vendedor" é `tbPedido.cdVendedor` (código de `tbVendedor`, vazia em 30/12) e "Usuário" é `tbPedido.cdUsuario` (código de `tbSolUsuario`, os logins). Nenhum aceita texto. O envio ainda **não existe**: depende de o Jonathan decidir o cadastro e de um teste combinado no PDV.
+No ERP, segundo a consulta do ORQ-API ao DORSAL, "Vendedor" é `tbPedido.cdVendedor` (código de `tbVendedor`, vazia em 30/12) e "Usuário" é `tbPedido.cdUsuario` (código de `tbSolUsuario`, os logins). Nenhum aceita texto. Usamos o Vendedor (JON-290): o `PickedItemsSyncService` manda `separador: { codigo, nome }` junto com os itens **só se a pessoa tiver `erpCode`** (código de vendedor, editado no mesmo quadro). Código recusado não segura os itens; o aviso no log é `separador_nao_gravado_erp`.
 
 ## Página do produto (revisão de 07/10/2026)
 

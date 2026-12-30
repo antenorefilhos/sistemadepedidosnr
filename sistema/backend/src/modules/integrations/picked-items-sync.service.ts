@@ -90,7 +90,7 @@ export class PickedItemsSyncService {
 
       const items = erpItemsPayload(order.items)
       try {
-        const result = items.length > 0 ? await this.antenorApi.updatePickedItems(order.erpDav, items) : 'updated'
+        const result = items.length > 0 ? await this.antenorApi.updatePickedItems(order.erpDav, items, await this.erpPicker(orderId)) : 'updated'
         const sent = result === 'updated'
         await this.prisma.order.update({ where: { id: orderId }, data: { erpItemsSync: sent ? 'SENT' : 'TOO_LATE' } })
         winstonLogger.info('ajuste_separacao_erp', { orderId, dav: order.erpDav, resultado: result, tentativas: order.erpItemsSyncTries + 1 })
@@ -112,6 +112,18 @@ export class PickedItemsSyncService {
       }
     } finally {
       this.inFlight.delete(orderId)
+    }
+  }
+
+  /** Quem separou, se tiver codigo de vendedor. Falha aqui nunca segura o ajuste dos itens. */
+  private async erpPicker(orderId: string): Promise<{ codigo: number; nome: string } | undefined> {
+    try {
+      const task = await this.prisma.pickingTask.findFirst({ where: { orderId }, select: { pickerPersonId: true } })
+      if (!task?.pickerPersonId) return undefined
+      const person = await this.prisma.pickerPerson.findUnique({ where: { id: task.pickerPersonId }, select: { name: true, erpCode: true } })
+      return person?.erpCode ? { codigo: person.erpCode, nome: person.name } : undefined
+    } catch {
+      return undefined
     }
   }
 
