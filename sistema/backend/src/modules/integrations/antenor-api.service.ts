@@ -469,6 +469,15 @@ export class AntenorApiService {
     }
   }
 
+  /**
+   * Cria o vendedor no ERP, ou devolve o que ja existe com esse nome
+   * (`criado: false`; a comparacao ignora maiuscula e acento). JON-290.
+   */
+  async ensureSeller(nome: string): Promise<{ codigo: number; nome: string; criado: boolean; ativo: boolean }> {
+    const { data } = await this.cliente.post<{ codigo: number; nome: string; criado: boolean; ativo: boolean }>('/api/integracao/vendedores', { nome })
+    return data
+  }
+
   /** Consulta o estado do pedido no PDV. Aceita o nosso numero, o DAV ou o cdPedido. */
   async getOrderStatus(identificador: string | number): Promise<AntenorApiOrderStatus | null> {
     try {

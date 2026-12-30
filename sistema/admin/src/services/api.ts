@@ -2127,10 +2127,13 @@ export interface PickerPerson {
   /** Codigo de vendedor no Solidcon; sem ele o nome nao vai para la. */
   erpCode?: number | null
 }
+/** `notice`: algo que a loja precisa saber sobre o cadastro no Solidcon. */
+type PickerPersonSaved = PickerPerson & { notice?: string | null }
 export const pickerPeopleAPI = {
   list: () => api.get<PickerPerson[]>('/admin/picking/people'),
-  create: (name: string) => api.post<PickerPerson>('/admin/picking/people', { name }),
-  update: (id: string, data: { name?: string; active?: boolean; erpCode?: number | null }) => api.put<PickerPerson>(`/admin/picking/people/${id}`, data),
+  create: (name: string) => api.post<PickerPersonSaved>('/admin/picking/people', { name }),
+  createSeller: (id: string) => api.post<PickerPersonSaved>(`/admin/picking/people/${id}/erp-seller`),
+  update: (id: string, data: { name?: string; active?: boolean; erpCode?: number | null }) => api.put<PickerPersonSaved>(`/admin/picking/people/${id}`, data),
   remove: (id: string) => api.delete(`/admin/picking/people/${id}`),
   /** Diz ou corrige quem separou um pedido. */
   identify: (taskId: string, personId: string) => api.post(`/admin/picking/tasks/${taskId}/identify`, { personId }),

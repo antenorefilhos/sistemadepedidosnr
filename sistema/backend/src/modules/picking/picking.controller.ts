@@ -51,6 +51,12 @@ export class AdminPickingController {
     return this.people.update(id, dto, getTenantContext(req))
   }
 
+  @Post('people/:id/erp-seller')
+  @ApiOperation({ summary: 'Criar no ERP o vendedor de quem ficou sem codigo' })
+  async createSeller(@Param('id') id: string, @Req() req: TenantContextRequest) {
+    return this.people.createSeller(id, getTenantContext(req))
+  }
+
   @Delete('people/:id')
   @ApiOperation({ summary: 'Apagar quem separa (os pedidos ja separados guardam o nome)' })
   async removePerson(@Param('id') id: string, @Req() req: TenantContextRequest) {

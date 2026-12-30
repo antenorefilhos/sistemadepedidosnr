@@ -14,6 +14,14 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.34.0',
+    date: '30/12/2026',
+    title: 'Separador Novo Já Nasce no Solidcon',
+    highlights: [
+      { type: 'feat', description: 'Ao incluir alguém em "Quem separa", o vendedor é criado no Solidcon junto, sem digitar código. Se o Solidcon estiver fora do ar, a pessoa já pode separar, e o botão "Criar no Solidcon" completa depois.' },
+    ],
+  },
+  {
     version: '1.33.0',
     date: '30/12/2026',
     title: 'Quem Separou Também no Solidcon',

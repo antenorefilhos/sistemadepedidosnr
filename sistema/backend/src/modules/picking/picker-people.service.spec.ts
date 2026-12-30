@@ -3,15 +3,71 @@ import { IdentifyPickerDto } from './dto/picking.dto'
 import { PickerPeopleService } from './picker-people.service'
 
 const table = { findMany: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() }
-const service = new PickerPeopleService({ pickerPerson: table } as any)
+const ensureSeller = jest.fn()
+const isEnabled = jest.fn()
+const service = new PickerPeopleService({ pickerPerson: table } as any, { ensureSeller } as any, { isEnabled } as any)
 const ctx = { tenantId: 't', storeId: 's' }
 
 describe('PickerPeopleService', () => {
-  beforeEach(() => jest.resetAllMocks())
+  beforeEach(() => {
+    jest.resetAllMocks()
+    table.create.mockImplementation(({ data }) => Promise.resolve({ id: 'novo', active: true, ...data }))
+    table.update.mockImplementation(({ data }) => Promise.resolve({ id: 'p1', ...data }))
+  })
 
   it('inclui com o nome limpo', async () => {
     await service.create('  Ana   Lima ', ctx)
-    expect(table.create).toHaveBeenCalledWith(expect.objectContaining({ data: { name: 'Ana Lima', tenantId: 't', storeId: 's' } }))
+    expect(table.create).toHaveBeenCalledWith(expect.objectContaining({ data: { name: 'Ana Lima', erpCode: null, tenantId: 't', storeId: 's' } }))
+    expect(ensureSeller).not.toHaveBeenCalled()
+  })
+
+  describe('vendedor no ERP (JON-290)', () => {
+    beforeEach(() => isEnabled.mockResolvedValue(true))
+
+    it('pessoa nova nasce com o codigo do ERP', async () => {
+      ensureSeller.mockResolvedValue({ codigo: 11, nome: 'Rita', criado: true, ativo: true })
+      expect(await service.create('Rita', ctx)).toMatchObject({ name: 'Rita', erpCode: 11, notice: null })
+    })
+
+    it('nome que ja existia no ERP: liga e avisa; se o codigo ja e de outra pessoa, recusa', async () => {
+      ensureSeller.mockResolvedValue({ codigo: 2, nome: 'AMANDA', criado: false, ativo: true })
+      expect(await service.create('Amanda', ctx)).toMatchObject({ erpCode: 2, notice: expect.stringContaining('Já existia') })
+      table.create.mockClear()
+      table.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ name: 'Amanda' })
+      await expect(service.create('Amânda', ctx)).rejects.toThrow('já é de Amanda')
+      expect(table.create).not.toHaveBeenCalled()
+    })
+
+    it('ERP fora: cadastra sem codigo e avisa; nome recusado nao cadastra', async () => {
+      ensureSeller.mockRejectedValueOnce(new Error('timeout'))
+      expect(await service.create('Rita', ctx)).toMatchObject({ erpCode: null, notice: expect.stringContaining('não respondeu') })
+      table.create.mockClear()
+      ensureSeller.mockRejectedValueOnce(Object.assign(new Error('400'), { response: { status: 400 } }))
+      await expect(service.create('Rita #1', ctx)).rejects.toThrow('não aceita este nome')
+      expect(table.create).not.toHaveBeenCalled()
+    })
+
+    it('inativo no ERP nao vira codigo', async () => {
+      ensureSeller.mockResolvedValue({ codigo: 9, nome: 'RITA', criado: false, ativo: false })
+      expect(await service.create('Rita', ctx)).toMatchObject({ erpCode: null, notice: expect.stringContaining('inativo') })
+    })
+
+    it('tentar de novo grava o codigo; quem ja tem nao chama o ERP', async () => {
+      ensureSeller.mockResolvedValue({ codigo: 12, nome: 'RITA', criado: true, ativo: true })
+      table.findFirst.mockResolvedValueOnce({ id: 'p1', name: 'Rita', erpCode: null }).mockResolvedValueOnce(null)
+      await service.createSeller('p1', ctx)
+      expect(table.update).toHaveBeenCalledWith(expect.objectContaining({ data: { erpCode: 12 } }))
+      ensureSeller.mockClear()
+      table.findFirst.mockResolvedValueOnce({ id: 'p1', name: 'Rita', erpCode: 12 })
+      await service.createSeller('p1', ctx)
+      expect(ensureSeller).not.toHaveBeenCalled()
+    })
+  })
+
+  it('renomear avisa que o ERP continua com o nome antigo', async () => {
+    table.findFirst.mockResolvedValueOnce({ id: 'p1', name: 'Bia', erpCode: 3 })
+    table.update.mockResolvedValueOnce({ id: 'p1', name: 'Bia Souza', erpCode: 3 })
+    expect((await service.update('p1', { name: 'Bia Souza' }, ctx)).notice).toContain('nome antigo')
   })
 
   it('nao aceita nome vazio nem repetido, e avisa quando o repetido esta oculto', async () => {
