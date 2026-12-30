@@ -47,6 +47,23 @@ export class PickerPersonDto {
   erpCode?: number | null
 }
 
+export class CommissionPercentDto {
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  percent: number
+
+  /** Vazio = todos. */
+  @IsOptional()
+  @IsString()
+  personId?: string
+}
+
+export class CommissionEnabledDto {
+  @IsBoolean()
+  enabled: boolean
+}
+
 export class PickPickingItemDto {
   @IsNumber()
   @Min(0.000001)

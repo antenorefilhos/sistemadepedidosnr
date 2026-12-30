@@ -7,6 +7,8 @@ import { TenantAccessGuard } from '../../common/guards/tenant-access.guard'
 import { getTenantContext, TenantContextRequest } from '../../common/tenant/tenant-context'
 import {
   AssignPickingTaskDto,
+  CommissionEnabledDto,
+  CommissionPercentDto,
   ConferencePickingTaskDto,
   CreatePickingTaskDto,
   FinishPickingTaskDto,
@@ -19,6 +21,7 @@ import {
 } from './dto/picking.dto'
 import { PickingService } from './picking.service'
 import { PickerPeopleService } from './picker-people.service'
+import { PickerCommissionService } from './picker-commission.service'
 import { RelaxedThrottle } from '../../common/decorators/relaxed-throttle.decorator'
 
 @ApiTags('Admin Picking')
@@ -31,7 +34,28 @@ export class AdminPickingController {
   constructor(
     private readonly pickingService: PickingService,
     private readonly people: PickerPeopleService,
+    private readonly commission: PickerCommissionService,
   ) {}
+
+  @Get('commission')
+  @ApiOperation({ summary: 'Comissao de quem separa no mes (AAAA-MM)' })
+  async commissionReport(@Query('month') month: string, @Req() req: TenantContextRequest) {
+    return this.commission.report(String(month || ''), getTenantContext(req))
+  }
+
+  @Put('commission/percent')
+  @ApiOperation({ summary: 'Mudar o percentual de uma pessoa ou de todos, daqui para a frente' })
+  async commissionPercent(@Body() dto: CommissionPercentDto, @Req() req: TenantContextRequest) {
+    await this.commission.setPercent(dto.percent, dto.personId, getTenantContext(req))
+    return { ok: true }
+  }
+
+  @Put('commission/enabled')
+  @ApiOperation({ summary: 'Ligar ou desligar a comissao' })
+  async commissionEnabled(@Body() dto: CommissionEnabledDto, @Req() req: TenantContextRequest) {
+    await this.commission.setEnabled(dto.enabled, getTenantContext(req))
+    return { ok: true }
+  }
 
   @Get('people')
   @ApiOperation({ summary: 'Nomes de quem separa, com os ocultos' })

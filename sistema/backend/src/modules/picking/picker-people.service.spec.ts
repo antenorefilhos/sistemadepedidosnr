@@ -82,7 +82,7 @@ describe('PickerPeopleService', () => {
   it('ocultar nao mexe no nome', async () => {
     table.findFirst.mockResolvedValueOnce({ id: 'p1' })
     await service.update('p1', { active: false }, ctx)
-    expect(table.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p1' }, data: { name: undefined, active: false, erpCode: undefined } }))
+    expect(table.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p1' }, data: { name: undefined, active: false, erpCode: undefined, erpPercent: undefined } }))
   })
 
   it('codigo do ERP nao se repete entre pessoas, e null apaga', async () => {

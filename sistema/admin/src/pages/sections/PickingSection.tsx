@@ -3,6 +3,7 @@ import { AlertCircle, ChevronRight, RefreshCw, User } from 'lucide-react'
 import { getApiErrorMessage, ordersAPI, pickerPeopleAPI, pickingAPI, pickingSupervisionAPI, type PickerPerson, type PickingSupervision, type SubstitutionEvent } from '../../services/api'
 import { OrderDetail } from './OrdersSection'
 import { PickerPeople } from '../../components/PickerPeople'
+import { PickerCommission } from '../../components/PickerCommission'
 
 // Separacao (refeita em 29/09/2026 com o Jonathan): acompanhamento, nao uma
 // segunda ferramenta de separar. Quem separa e o funcionario no app; aqui se
@@ -203,6 +204,10 @@ export default function PickingSection() {
 
           <Panel title="Quem separa" aside="nomes que aparecem no app">
             <PickerPeople people={people} onChanged={loadPeople} />
+          </Panel>
+
+          <Panel title="Comissão" aside="só administradores veem">
+            <PickerCommission peopleKey={people.map((p) => `${p.id}${p.name}${p.active}${p.erpCode}`).join()} onOpenOrder={setOpenOrderId} />
           </Panel>
 
           {/* Desempenho da equipe */}

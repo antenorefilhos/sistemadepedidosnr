@@ -2138,6 +2138,35 @@ export const pickerPeopleAPI = {
   /** Diz ou corrige quem separou um pedido. */
   identify: (taskId: string, personId: string) => api.post(`/admin/picking/tasks/${taskId}/identify`, { personId }),
 }
+/** Comissao de quem separa: percentual sobre o cupom, sem frete (JON-290). */
+export interface CommissionReport {
+  month: string
+  enabled: boolean
+  startsAt: string
+  defaultPercent: number
+  people: Array<{
+    personId: string
+    name: string
+    active: boolean
+    exists: boolean
+    percent: number
+    orders: number
+    sales: number
+    commission: number
+    lines: Array<{ percent: number; sales: number; commission: number }>
+    items: Array<{ orderId: string; dav: string | null; at: string; value: number; percent: number }>
+    erpCode: number | null
+    erpPending: boolean
+  }>
+  unnamed: Array<{ orderId: string; dav: string | null; at: string; value: number }>
+  waitingReceipt: number
+  totals: { orders: number; sales: number; commission: number }
+}
+export const pickerCommissionAPI = {
+  report: (month: string) => api.get<CommissionReport>('/admin/picking/commission', { params: { month } }),
+  setPercent: (percent: number, personId?: string) => api.put('/admin/picking/commission/percent', { percent, ...(personId && { personId }) }),
+  setEnabled: (enabled: boolean) => api.put('/admin/picking/commission/enabled', { enabled }),
+}
 export const pickingSupervisionAPI = {
   get: (period: 'day' | 'week') => api.get<PickingSupervision>('/admin/picking/supervision', { params: { period } }),
 }

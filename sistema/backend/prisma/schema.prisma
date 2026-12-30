@@ -886,11 +886,42 @@ model PickerPerson {
   active    Boolean  @default(true)
   /// Codigo de vendedor no ERP (tbVendedor). Vazio = nao vai no pedido de la.
   erpCode   Int?
+  /// Ultimo percentual de comissao confirmado pelo ERP.
+  erpPercent Decimal @default(0) @db.Decimal(5, 2)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, storeId, name])
   @@map("picker_people")
+}
+
+/// Percentual de comissao de cada pessoa ao longo do tempo (JON-290). Mudou,
+/// entra linha nova: a venda antiga mantem o percentual da epoca. Sem relacao
+/// com PickerPerson de proposito: apagar a pessoa nao apaga a comissao dela.
+model PickerCommissionRate {
+  id       String   @id @default(cuid())
+  tenantId String   @default("tenant_default")
+  storeId  String   @default("store_default")
+  /// Vazio = vale para todos.
+  personId String?
+  percent  Decimal  @db.Decimal(5, 2)
+  since    DateTime @default(now())
+
+  @@index([personId, since])
+  @@map("picker_commission_rates")
+}
+
+model PickerCommissionSettings {
+  id             String   @id @default(cuid())
+  tenantId       String   @default("tenant_default")
+  storeId        String   @default("store_default")
+  /// Desligada: a tela mostra previa e o ERP fica com 0%.
+  enabled        Boolean  @default(false)
+  startsAt       DateTime @default("2027-01-01T03:00:00.000Z")
+  updatedAt      DateTime @updatedAt
+
+  @@unique([tenantId, storeId])
+  @@map("picker_commission_settings")
 }
 
 model PickingTaskItem {

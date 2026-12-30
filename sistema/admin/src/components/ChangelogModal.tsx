@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.35.0',
+    date: '30/12/2026',
+    title: 'Comissão de Quem Separa',
+    highlights: [
+      { type: 'feat', description: 'Em Separação, o quadro "Comissão" mostra, por mês, quanto cada pessoa separou e a comissão dela sobre o valor do cupom, sem frete. Conta a partir de 01/01/2027 e começa em 0,5%.' },
+      { type: 'feat', description: 'O percentual muda por pessoa ou para todos de uma vez. O que já passou no caixa mantém o percentual da época.' },
+      { type: 'feat', description: 'A comissão nasce desligada, mostrando só uma prévia. Ao ligar, o percentual também vai para o cadastro de vendedor no Solidcon.' },
+      { type: 'feat', description: 'Pedido sem o nome de quem separou aparece à parte, para ninguém ficar sem a comissão.' },
+    ],
+  },
+  {
     version: '1.34.0',
     date: '30/12/2026',
     title: 'Separador Novo Já Nasce no Solidcon',

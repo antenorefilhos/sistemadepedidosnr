@@ -478,6 +478,11 @@ export class AntenorApiService {
     return data
   }
 
+  /** Percentual de comissao no cadastro do vendedor (0,5% = 0.5). */
+  async setSellerCommission(codigo: number, percentual: number): Promise<void> {
+    await this.cliente.put(`/api/integracao/vendedores/${codigo}/comissao`, { percentual })
+  }
+
   /** Consulta o estado do pedido no PDV. Aceita o nosso numero, o DAV ou o cdPedido. */
   async getOrderStatus(identificador: string | number): Promise<AntenorApiOrderStatus | null> {
     try {

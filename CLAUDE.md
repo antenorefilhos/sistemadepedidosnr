@@ -1246,6 +1246,8 @@ A equipe usa **uma conta só** no app de separação ("Separador 01"), então `p
 
 No ERP, segundo a consulta do ORQ-API ao DORSAL, "Vendedor" é `tbPedido.cdVendedor` (código de `tbVendedor`, vazia em 30/12) e "Usuário" é `tbPedido.cdUsuario` (código de `tbSolUsuario`, os logins). Nenhum aceita texto. Usamos o Vendedor (JON-290): o `PickedItemsSyncService` manda `separador: { codigo, nome }` junto com os itens **só se a pessoa tiver `erpCode`** (código de vendedor, editado no mesmo quadro). Código recusado não segura os itens; o aviso no log é `separador_nao_gravado_erp`. Incluir a pessoa no admin cria o vendedor lá (`POST /vendedores` da AntenorApi, v1.40.0, idempotente por nome); com o ERP fora, ela é salva sem código e o botão "Criar no Solidcon" completa depois. A API não renomeia, não inativa e não apaga vendedor.
 
+**Comissão (30/12/2026, regra do Jonathan):** percentual sobre o **valor do cupom**, sem frete, de pedido faturado e não cancelado a partir de 01/01/2027. A conta é nossa (`picking/picker-commission.ts`), não do ERP. `picker_commission_rates` guarda cada mudança com data (`personId` vazio = todos): a venda usa o percentual que valia na hora do primeiro cupom, então nunca edite nem apague linha antiga. Parte de 0,5%. A chave geral nasce desligada: a tela mostra prévia e o ERP fica em 0%. Ligada, `syncErp` leva o percentual ao vendedor (`PUT /vendedores/:codigo/comissao`, AntenorApi v1.41.0) e repete a cada 10 min o que não foi confirmado (`picker_people.erpPercent`).
+
 ## Página do produto (revisão de 07/10/2026)
 
 Primeira página da revisão do storefront. Regras que valem além dela:

@@ -88,7 +88,9 @@ export class PickerPeopleService {
       const other = await this.prisma.pickerPerson.findFirst({ where: { ...tenantStoreWhere(context), erpCode: data.erpCode, id: { not: id } }, select: { name: true } })
       if (other) throw new BadRequestException(`O código ${data.erpCode} já é de ${other.name}.`)
     }
-    const person = await this.prisma.pickerPerson.update({ where: { id }, data: { name, active: data.active, erpCode: data.erpCode }, select: ADMIN })
+    // Outro codigo e outro vendedor no ERP: o percentual confirmado era do anterior.
+    const erpPercent = data.erpCode !== undefined && data.erpCode !== before.erpCode ? 0 : undefined
+    const person = await this.prisma.pickerPerson.update({ where: { id }, data: { name, active: data.active, erpCode: data.erpCode, erpPercent }, select: ADMIN })
     // A API nao renomeia vendedor: sem avisar, os dois nomes ficariam diferentes calados.
     const renamed = name !== undefined && name !== before.name && person?.erpCode && person.erpCode === before.erpCode
     return { ...person, notice: renamed ? `No Solidcon o vendedor ${person.erpCode} continua com o nome antigo. Se quiser igual, mude lá também.` : null }
