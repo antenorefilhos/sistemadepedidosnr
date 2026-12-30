@@ -1781,9 +1781,10 @@ export class ProductsService {
 
   /**
    * Catalogo do admin (29/09/2026): cada produto com a situacao no site e o
-   * motivo quando esta fora, contagem por aba e o ultimo sync.
+   * motivo quando esta fora, contagem por aba e o ultimo sync. Com `id`, so
+   * aquele produto, em qualquer situacao (aberto a partir do pedido).
    */
-  async catalogAdmin(q: { tab?: string; search?: string; category?: string; page?: number; limit?: number }) {
+  async catalogAdmin(q: { tab?: string; search?: string; category?: string; page?: number; limit?: number; id?: string }) {
     const limit = Math.max(1, Math.min(20000, q.limit || 50))
     const page = Math.max(1, q.page || 1)
     const withPhoto = eansWithPhoto()
@@ -1826,9 +1827,10 @@ export class ProductsService {
       inactive: { erpActive: false },
       all: {},
     }
-    const tab = q.tab && tabWhere[q.tab] ? q.tab : 'site'
+    const tab = q.id ? 'all' : q.tab && tabWhere[q.tab] ? q.tab : 'site'
 
     const and: Prisma.ProductWhereInput[] = [tabWhere[tab]]
+    if (q.id) and.push({ id: q.id })
     const tokens = (q.search || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
     for (const token of tokens) {
       const byText = await productIdsMatchingText(this.prisma, token)

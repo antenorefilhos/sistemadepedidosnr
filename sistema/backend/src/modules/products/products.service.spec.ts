@@ -1055,6 +1055,27 @@ describe('ProductsService', () => {
   // JON-33 (Auditoria 360): webhook produto.alterado manda 1 POST por
   // produto -- uma rajada de N mudancas no ERP não pode virar N syncs quase
   // simultaneos.
+  describe('catalogAdmin por id (item do pedido abre o cadastro, 30/12/2026)', () => {
+    it('busca so aquele produto, mesmo fora do site', async () => {
+      const row = { id: 'p-1', ean: '789', name: 'TENDER', titleMask: null, price: 10, promotionalPrice: null, promotionalPriceValidUntil: null, stock: 0, active: false, erpActive: false, syncOption: 'NUNCA', erpSyncOption: null, erpProductId: null, siteVisibility: null, erpMissingSince: null }
+      mockPrismaService.product.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([row])
+      const count = (mockPrismaService.product as any).count
+      const findAudit = (mockPrismaService.auditLog as any).findFirst
+      ;(mockPrismaService.product as any).count = jest.fn().mockResolvedValue(1)
+      ;(mockPrismaService.auditLog as any).findFirst = jest.fn().mockResolvedValue(null)
+      jest.spyOn(service as any, 'returnedToSiteMap').mockResolvedValue(new Map())
+      try {
+        const res = await service.catalogAdmin({ id: 'p-1' })
+        expect(mockPrismaService.product.findMany.mock.calls[1][0].where).toEqual({ AND: [{}, { id: 'p-1' }] })
+        expect(res.data).toHaveLength(1)
+        expect(res.data[0]).toMatchObject({ id: 'p-1', status: 'INACTIVE', displayName: 'TENDER' })
+      } finally {
+        ;(mockPrismaService.product as any).count = count
+        ;(mockPrismaService.auditLog as any).findFirst = findAudit
+      }
+    })
+  })
+
   describe('returnToSite (botao "Voltar para o site", 02/12/2026)', () => {
     const admin = { id: 'adm-1', name: 'Jonathan' };
     const recusa = (status: number, data: unknown) =>

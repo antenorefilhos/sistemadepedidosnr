@@ -651,6 +651,46 @@ function wineProfileFrom(form: WineForm, previous?: Record<string, unknown> | nu
   return Object.keys(out).filter((k) => k !== 'fontes' && k !== 'confianca' && k !== 'nomeRotulo').length ? out : null
 }
 
+/**
+ * Cadastro do produto aberto de outra tela (30/12/2026, a partir do item do
+ * pedido): busca o produto pelo id e mostra o mesmo painel da tela Produtos.
+ */
+export function ProductEditor({ productId, onClose, onSaved }: { productId: string; onClose: () => void; onSaved: () => void }) {
+  const [data, setData] = useState<{ product: CatalogProduct; categories: CatalogResponse['categories'] } | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let current = true
+    productsAPI
+      .catalogById(productId)
+      .then((r) => {
+        if (!current) return
+        const product = r.data.data.find((p) => p.id === productId)
+        if (product) setData({ product, categories: r.data.categories })
+        else setError('Este produto não está mais no cadastro.')
+      })
+      .catch((e) => current && setError(getApiErrorMessage(e, 'Não foi possível abrir o produto.')))
+    return () => {
+      current = false
+    }
+  }, [productId])
+
+  if (data) return <ProductPanel product={data.product} categories={data.categories} onClose={onClose} onSaved={onSaved} />
+  return (
+    <WorkspaceDialog label="Produto" onClose={onClose} title={<h3 className="text-base font-semibold text-gray-900">Produto</h3>}>
+      <div className="p-4 sm:p-6">
+        {error ? (
+          <p role="alert" className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
+            <AlertCircle size={16} /> {error}
+          </p>
+        ) : (
+          <div role="status" aria-label="Abrindo o produto" className="h-64 animate-pulse rounded-2xl bg-gray-100" />
+        )}
+      </div>
+    </WorkspaceDialog>
+  )
+}
+
 function ProductPanel({
   product: p,
   categories,
@@ -758,6 +798,7 @@ function ProductPanel({
     <WorkspaceDialog
       label={p.displayName}
       onClose={onClose}
+      closeOnEsc={!viewOrderId}
       title={
         <div className="flex items-start gap-3">
           <Thumb p={p} size={48} />

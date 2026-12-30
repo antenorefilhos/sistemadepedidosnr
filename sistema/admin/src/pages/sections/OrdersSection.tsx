@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, Check, ChevronRight, Copy, ExternalLink, ImageOff, MessageCircle, Printer, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, Check, ChevronRight, Copy, ExternalLink, ImageOff, MessageCircle, Pencil, Printer, RefreshCw, Search } from 'lucide-react'
 import { escapeHtml } from '@/lib/utils'
 import { WorkspaceDialog } from '../../components/WorkspaceDialog'
 import { adjustmentBreakdown, adjustmentSentence, itemChange, signedBrl, type ChangeKind } from '../../utils/orderAdjustment'
 import { fraudAPI, getApiErrorMessage, ordersAPI, resolveApiUrl, type AdminOrder, type AdminOrderSummary } from '../../services/api'
+
+// Sob demanda: Produtos ja importa o OrderDetail daqui.
+const ProductEditor = lazy(() => import('./ProductsSection').then((m) => ({ default: m.ProductEditor })))
 
 // Pedidos (refeito em 29/09/2026 com o Jonathan). Sobrio: lista por abas,
 // detalhe com o que a loja usa (DAV, agendamento, preferencia de troca) e
@@ -160,12 +163,12 @@ const CHANGE_NOTE: Partial<Record<ChangeKind, string>> = {
   substitution: 'troca',
 }
 
-function ItemPhoto({ ean }: { ean?: string | null }) {
+function ItemPhoto({ ean, version }: { ean?: string | null; version?: number }) {
   const [broken, setBroken] = useState(false)
   return (
     <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-black/[0.06] bg-white">
       {ean && !broken ? (
-        <img src={resolveApiUrl(`/thumbs/products/${ean}.webp?v=3`)} alt="" loading="lazy" className="h-full w-full object-contain" onError={() => setBroken(true)} />
+        <img src={resolveApiUrl(`/thumbs/products/${ean}.webp?v=3${version ? `-${version}` : ''}`)} alt="" loading="lazy" className="h-full w-full object-contain" onError={() => setBroken(true)} />
       ) : (
         <ImageOff size={14} className="text-gray-300" />
       )}
@@ -477,6 +480,14 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [fixStatus, setFixStatus] = useState('')
+  const [productOpen, setProductOpen] = useState<string | null>(null)
+  // Muda ao fechar o cadastro: a foto trocada ali aparece no pedido na hora.
+  const [photoVersion, setPhotoVersion] = useState(0)
+  const closeProduct = () => {
+    setProductOpen(null)
+    setPhotoVersion(Date.now())
+    reload()
+  }
 
   const reload = useCallback(async () => {
     try {
@@ -527,7 +538,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
       <WorkspaceDialog
         label="Pedido"
         onClose={onClose}
-        closeOnEsc={!cancelOpen}
+        closeOnEsc={!cancelOpen && !productOpen}
         title={
           <>
           <div className="flex items-start justify-between gap-3">
@@ -632,9 +643,19 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                     const replaced = order.items?.find((other) => other.substitutedByItemId === item.id)
                     return (
                       <li key={item.id} className="flex items-start gap-3 py-2.5">
-                        <ItemPhoto ean={item.product?.ean} />
+                        <button type="button" onClick={() => setProductOpen(item.productId)} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-lg hover:opacity-80">
+                          <ItemPhoto key={photoVersion} ean={item.product?.ean} version={photoVersion} />
+                        </button>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm text-gray-900">{item.product?.name || item.productId}</p>
+                          <button
+                            type="button"
+                            onClick={() => setProductOpen(item.productId)}
+                            title="Abrir o cadastro do produto"
+                            className="group/product text-left text-sm text-gray-900 underline-offset-2 hover:underline"
+                          >
+                            {item.product?.name || item.productId}
+                            <Pencil size={12} aria-hidden="true" className="ml-1.5 inline-block align-baseline text-gray-400 group-hover/product:text-gray-700" />
+                          </button>
                           {(added || replaced) && (
                             <span className="mt-0.5 inline-flex rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-800">
                               {replaced ? `Troca de ${replaced.product?.name || 'outro item'}` : 'Incluído pelo separador · não estava no pedido'}
@@ -795,6 +816,12 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
           )}
         </div>
       </WorkspaceDialog>
+
+      {productOpen && (
+        <Suspense fallback={null}>
+          <ProductEditor productId={productOpen} onClose={closeProduct} onSaved={closeProduct} />
+        </Suspense>
+      )}
 
       {cancelOpen && order && createPortal(
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/30 p-0 sm:items-center sm:p-4">

@@ -14,6 +14,14 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.30.0',
+    date: '30/12/2026',
+    title: 'Do Pedido Direto para o Cadastro do Produto',
+    highlights: [
+      { type: 'feat', description: 'Na tela do pedido, clique na foto ou no nome de um item para abrir o cadastro do produto. Dá para trocar foto, nome, categoria e visibilidade ali mesmo; ao fechar, você volta para o pedido.' },
+    ],
+  },
+  {
     version: '1.29.2',
     date: '28/12/2026',
     title: 'O Ajuste da Separação Não se Perde Mais no Caminho do Caixa',

@@ -94,8 +94,9 @@ export class ProductsController {
     @Query('category') category?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('id') id?: string,
   ) {
-    return this.productsService.catalogAdmin({ tab, search, category, page: Number(page) || 1, limit: Number(limit) || 50 })
+    return this.productsService.catalogAdmin({ tab, search, category, page: Number(page) || 1, limit: Number(limit) || 50, id })
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

@@ -987,6 +987,8 @@ export const productsAPI = {
   getMercadologicalTree: () => api.get<MercadologicalTreeResponse>('/products/admin/mercadological-tree'),
   catalog: (params: { tab?: CatalogTab; search?: string; category?: string; page?: number; limit?: number }) =>
     api.get<CatalogResponse>('/products/admin/catalog', { params }),
+  /** Um produto so, no mesmo formato do catalogo, esteja ou nao no site. */
+  catalogById: (id: string) => api.get<CatalogResponse>('/products/admin/catalog', { params: { id } }),
   turnoverReport: () => api.get<ProductTurnoverReport>('/products/admin/turnover-report'),
   updateSite: (
     id: string,
