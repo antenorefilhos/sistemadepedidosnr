@@ -1,6 +1,7 @@
 import { AlertCircle, Check, Clock } from 'lucide-react'
-import type { AdminOrder, OrderReceiptCheck } from '../services/api'
-import { brl, signedBrl } from '../utils/orderAdjustment'
+import type { AdminOrder } from '../services/api'
+import { brl } from '../utils/orderAdjustment'
+import { attentionSummary, explainLine, lineAmount, receiptLines } from '../utils/receiptReview'
 import { orderStages, timeSummary } from '../utils/orderTimes'
 
 // Paineis do pedido no admin (30/12/2026): quanto tempo levou, etapa por etapa,
@@ -42,29 +43,41 @@ export function OrderStages({ order }: { order: AdminOrder }) {
   )
 }
 
-const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
-function explain(i: OrderReceiptCheck['itens'][number]): string {
-  switch (i.situacao) {
-    case 'ADICIONADO_NO_CAIXA': return `incluído no caixa (${n(i.qtdFaturada)})`
-    case 'FALTA_COBRADA': return `em falta ou trocado na separação, mas cobrado (${n(i.qtdFaturada)})`
-    case 'CANCELADO_NO_CAIXA': return 'cancelado no caixa'
-    case 'NAO_FATURADO': return 'separado, mas não saiu no cupom'
-    case 'QUANTIDADE_DIVERGENTE': return `separado ${n(i.qtdSeparada || 0)}, cobrado ${n(i.qtdFaturada)}`
-    default: return 'valor diferente'
-  }
+const day = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+
+/** Uma linha no topo com o que saiu do combinado; some quando nao ha nada. */
+export function OrderAttention({ order, busy, onReview }: { order: AdminOrder; busy: boolean; onReview: () => void }) {
+  const parts = attentionSummary(order)
+  if (!parts.length) return null
+  const open = Boolean(order.receipt?.temDivergencia && !order.receiptReview)
+  const text = parts.join(', ')
+  return (
+    <section aria-label="Resumo do pedido" className={`flex flex-col gap-2 rounded-2xl border p-4 text-sm sm:flex-row sm:items-center ${open ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-black/[0.06] bg-white text-gray-700'}`}>
+      <p className="flex min-w-0 flex-1 items-start gap-2">
+        {open && <AlertCircle size={16} className="mt-0.5 shrink-0" />}
+        <span>{text.charAt(0).toUpperCase() + text.slice(1)}.</span>
+      </p>
+      {open && (
+        <button type="button" disabled={busy} onClick={onReview} className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-sm font-medium text-gray-900 ring-1 ring-black/10 hover:bg-gray-50 disabled:opacity-50">
+          <Check size={15} /> Conferido
+        </button>
+      )}
+    </section>
+  )
 }
 
-export function OrderReceipt({ order }: { order: AdminOrder }) {
+export function OrderReceipt({ order, busy, onUndoReview }: { order: AdminOrder; busy: boolean; onUndoReview: () => void }) {
   const r = order.receipt
   if (!r) {
     if (order.times?.invoicedAt) return <p className="mt-3 border-t border-black/[0.06] pt-3 text-xs text-gray-500">Cupom emitido. A conferência com o caixa sai em alguns minutos.</p>
     if (order.erpItemsSync === 'PENDING') return <p className="mt-3 flex gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900"><AlertCircle size={14} className="mt-px shrink-0" /> O ajuste da separação ainda não chegou ao caixa. Espere antes de cobrar.</p>
     return null
   }
-  const wrong = r.itens.filter((i) => i.situacao !== 'CONFERE' && i.situacao !== 'EM_FALTA')
+  const lines = receiptLines(r.itens)
+  const review = r.temDivergencia ? order.receiptReview : null
   const equal = Math.abs(r.diferenca) < 0.01
   return (
-    <div className={`mt-3 rounded-xl p-3 text-sm ${r.temDivergencia ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>
+    <div className={`mt-3 rounded-xl p-3 text-sm ${review ? 'bg-gray-50 text-gray-700' : r.temDivergencia ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>
       <p className="flex items-baseline justify-between gap-3">
         <span className="font-medium">Cupom do caixa</span>
         <span className="font-semibold tabular-nums">{brl(r.totalFaturado)}</span>
@@ -78,17 +91,26 @@ export function OrderReceipt({ order }: { order: AdminOrder }) {
         {order.delivery > 0 && ' · frete cobrado à parte'}
       </p>
       {r.temDivergencia && (
-        <ul className="mt-2 space-y-1.5 border-t border-amber-200 pt-2 text-xs">
-          {wrong.map((i, k) => (
-            <li key={k} className="flex justify-between gap-3">
-              <span className="min-w-0">{i.nome}<span className="block opacity-80">{explain(i)}</span></span>
-              <span className="shrink-0 tabular-nums">{signedBrl(i.diferenca)}</span>
-            </li>
-          ))}
-          {!wrong.length && <li>Os itens batem. A diferença foi dada direto no total do caixa.</li>}
+        <ul className={`mt-2 space-y-1.5 border-t pt-2 text-xs ${review ? 'border-black/[0.06]' : 'border-amber-200'}`}>
+          {lines.map((line, k) => {
+            const { title, detail } = explainLine(line)
+            return (
+              <li key={k} className="flex justify-between gap-3">
+                <span className="min-w-0">{title}<span className="block opacity-80">{detail}</span></span>
+                <span className="shrink-0 tabular-nums">{lineAmount(line)}</span>
+              </li>
+            )
+          })}
+          {!lines.length && <li>Os itens batem. A diferença foi dada direto no total do caixa.</li>}
         </ul>
       )}
       {r.pagamento?.numeroCupom && <p className="mt-2 text-xs opacity-80">Cupom {r.pagamento.numeroCupom}{r.pagamento.caixaPDV ? ` · caixa ${r.pagamento.caixaPDV}` : ''}</p>}
+      {review && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 border-t border-black/[0.06] pt-2 text-xs">
+          <Check size={13} className="text-emerald-700" /> Conferido{review.by ? ` por ${review.by}` : ''} em {day(review.at)}
+          <button type="button" disabled={busy} onClick={onUndoReview} className="py-1 font-medium text-gray-900 underline underline-offset-2 disabled:opacity-50">Desfazer</button>
+        </p>
+      )}
     </div>
   )
 }

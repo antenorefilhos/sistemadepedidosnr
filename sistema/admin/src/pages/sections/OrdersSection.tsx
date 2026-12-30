@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom'
 import { AlertCircle, Check, ChevronRight, Copy, ExternalLink, ImageOff, MessageCircle, Pencil, Printer, RefreshCw, Search } from 'lucide-react'
 import { escapeHtml } from '@/lib/utils'
 import { OrderHistory } from '../../components/OrderHistory'
-import { OrderReceipt, OrderStages } from '../../components/OrderPanels'
+import { OrderAttention, OrderReceipt, OrderStages } from '../../components/OrderPanels'
 import { WorkspaceDialog } from '../../components/WorkspaceDialog'
 import { adjustmentBreakdown, isWeighed, itemChange, signedBrl, type ChangeKind } from '../../utils/orderAdjustment'
 import { duration, medianReady, timeSummary } from '../../utils/orderTimes'
-import { fraudAPI, getApiErrorMessage, ordersAPI, resolveApiUrl, type AdminOrder, type AdminOrderItem, type AdminOrderSummary } from '../../services/api'
+import { fraudAPI, getApiErrorMessage, ordersAPI, pickerPeopleAPI, resolveApiUrl, type AdminOrder, type AdminOrderItem, type AdminOrderSummary, type PickerPerson } from '../../services/api'
 
 // Sob demanda: Produtos ja importa o OrderDetail daqui.
 const ProductEditor = lazy(() => import('./ProductsSection').then((m) => ({ default: m.ProductEditor })))
@@ -140,9 +140,9 @@ function isLate(o: AdminOrderSummary) {
   return limit !== undefined && minutesSince(o.updatedAt) >= limit
 }
 const shortDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-/** Quanto o caixa cobrou a mais ou a menos que o pedido (o frete nao entra no cupom). */
+/** Quanto o caixa cobrou a mais ou a menos que o pedido (o frete nao entra no cupom); some depois de conferido. */
 function receiptDiff(o: AdminOrderSummary) {
-  if (o.receiptTotal == null) return 0
+  if (o.receiptTotal == null || o.receiptReviewed) return 0
   const diff = Math.round((o.receiptTotal + Number(o.delivery || 0) - o.total) * 100) / 100
   return Math.abs(diff) > 0.1 ? diff : 0
 }
@@ -377,6 +377,7 @@ export default function OrdersSection({ openOrderId, onOpenOrderConsumed }: { op
                   <span className="order-3 md:order-none">
                     <StatusPill status={o.status} late={late} />
                     {late && <span className="mt-0.5 block text-xs text-amber-800">parado há {duration(minutesSince(o.updatedAt))}</span>}
+                    {o.pickerName && <span className="mt-0.5 block text-xs text-gray-600">{o.status === 'PICKING' ? 'separando' : 'separou'}: {o.pickerName}</span>}
                   </span>
                   <span className="order-4 text-right text-xs text-gray-500 md:order-none md:text-left">
                     <span className="block tabular-nums">{isScheduledAhead(o) ? whenLabel(o) : shortDate(o.createdAt)}</span>
@@ -417,6 +418,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
   const [fixStatus, setFixStatus] = useState('')
   const [productOpen, setProductOpen] = useState<string | null>(null)
   const [allItems, setAllItems] = useState(false)
+  const [people, setPeople] = useState<PickerPerson[]>([])
   // Muda ao fechar o cadastro: a foto trocada ali aparece no pedido na hora.
   const [photoVersion, setPhotoVersion] = useState(0)
   const closeProduct = () => {
@@ -572,10 +574,11 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
               )}
 
               <div className="space-y-3 lg:space-y-4">
+              <OrderAttention order={order} busy={busy} onReview={() => run(() => ordersAPI.reviewReceipt(order.id, true))} />
               <OrderStages order={order} />
 
               <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-4">
-              <Block title="Itens" aside={<span className="text-xs text-gray-500">{order.items?.length || 0} no total</span>}>
+              <Block title="Itens" aside={<span className="text-right text-xs text-gray-600">{order.pickerName && <>{order.status === 'PICKING' ? 'Separando' : 'Separado por'}: <span className="font-medium text-gray-900">{order.pickerName}</span> · </>}{order.items?.length || 0} {order.items?.length === 1 ? 'item' : 'itens'}</span>}>
                 {groups.map((group) => (
                   <div key={group.label} className="mt-4 first:mt-0">
                     {(groups.length > 1 || group.warn) && (
@@ -675,7 +678,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                       {order.discount > 0 && ` · desconto de ${brl(order.discount)}`}
                     </p>
                   </dl>
-                  <OrderReceipt order={order} />
+                  <OrderReceipt order={order} busy={busy} onUndoReview={() => run(() => ordersAPI.reviewReceipt(order.id, false))} />
                 </Block>
 
                 <Block title="Pagamento">
@@ -711,9 +714,28 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                 </Block>
 
               {!terminal && (
-                <details className="rounded-2xl border border-black/[0.06] bg-white p-4 text-sm">
-                  <summary className="cursor-pointer text-gray-600">Corrigir pagamento ou etapa</summary>
+                <details
+                  className="rounded-2xl border border-black/[0.06] bg-white p-4 text-sm"
+                  onToggle={(e) => {
+                    if (e.currentTarget.open && order.pickingTaskId && !people.length) pickerPeopleAPI.list().then((r) => setPeople(r.data.filter((p) => p.active))).catch(() => null)
+                  }}
+                >
+                  <summary className="cursor-pointer text-gray-600">Corrigir pagamento, separador ou etapa</summary>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {order.pickingTaskId && people.length > 0 && (
+                      <label className="text-xs text-gray-500 sm:col-span-2">
+                        Quem separou
+                        <select
+                          value={people.find((p) => p.name === order.pickerName)?.id || ''}
+                          disabled={busy}
+                          onChange={(e) => e.target.value && run(() => pickerPeopleAPI.identify(order.pickingTaskId!, e.target.value))}
+                          className="mt-1 h-10 w-full rounded-xl border border-black/[0.08] bg-white px-3 text-sm text-gray-900"
+                        >
+                          <option value="">{order.pickerName || 'Não informado'}</option>
+                          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                      </label>
+                    )}
                     <label className="text-xs text-gray-500">
                       Forma de pagamento
                       <select

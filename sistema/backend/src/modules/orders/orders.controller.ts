@@ -427,6 +427,12 @@ export class AdminOrdersController {
     return this.ordersService.addOrderEvent(id, dto, getTenantContext(req), this.actorFromRequest(req))
   }
 
+  @Post(':id/receipt-review')
+  @ApiOperation({ summary: 'Marcar a diferenca do cupom como conferida', description: 'reviewed=false desfaz. Se os valores mudarem depois, o aviso volta sozinho.' })
+  async reviewReceipt(@Param('id') id: string, @Body() dto: { reviewed?: boolean }, @Req() req: TenantContextRequest) {
+    return this.ordersService.reviewReceipt(id, dto?.reviewed !== false, getTenantContext(req), this.actorFromRequest(req))
+  }
+
   @Post(':id/status')
   @ApiOperation({ summary: 'Mudar status pelo admin', description: 'Mesma regra do fluxo (status valido, cancelado nao reabre), registrando quem mudou.' })
   async setStatus(

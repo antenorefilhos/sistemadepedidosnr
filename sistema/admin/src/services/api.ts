@@ -630,6 +630,10 @@ export interface AdminOrderSummary {
   times?: OrderTimes
   /** Valor do cupom do caixa, sem frete. */
   receiptTotal?: number | null
+  /** Alguem ja conferiu esta diferenca (volta a false se os valores mudarem). */
+  receiptReviewed?: boolean
+  /** Quem se identificou no app de separacao. */
+  pickerName?: string | null
 }
 
 /** Cupom do caixa contra o que foi separado (o servidor refaz a conta a cada leitura). */
@@ -706,6 +710,9 @@ export interface AdminOrder {
   events?: AdminOrderEvent[]
   times?: OrderTimes
   receipt?: OrderReceiptCheck | null
+  receiptReview?: { at: string; by?: string | null } | null
+  pickerName?: string | null
+  pickingTaskId?: string | null
   /** Quantos pedidos validos o cliente tinha ate este, contando ele. */
   customerOrderNumber?: number
   /** Ajuste da separacao no caixa: PENDING | SENT | TOO_LATE. */
@@ -1086,6 +1093,8 @@ export const ordersAPI = {
   substituteItem: (orderId: string, itemId: string, data: { substituteProductId: string; quantity?: number; reason?: string; pickerNotes?: string }) =>
     api.post(`/admin/orders/${orderId}/items/${itemId}/substitute`, data),
   recalculate: (id: string) => api.post<AdminOrder>(`/admin/orders/${id}/recalculate`),
+  /** "Conferido" na diferenca do cupom; false desfaz. */
+  reviewReceipt: (id: string, reviewed: boolean) => api.post<AdminOrder>(`/admin/orders/${id}/receipt-review`, { reviewed }),
   getSalesAnalytics: (period = 'week') => api.get<SalesAnalyticsResponse>('/orders/analytics/sales', { params: { period } }),
   getStatusAnalytics: () => api.get<StatusAnalyticsResponse>('/orders/analytics/status'),
   getRevenueAnalytics: () => api.get<RevenueAnalyticsResponse>('/orders/analytics/revenue'),
@@ -2096,6 +2105,7 @@ export interface PickingSupervision {
     dav?: string | null
     customer: string
     pickerId?: string | null
+    pickerPersonId?: string | null
     picker: string | null
     waitingCustomer: boolean
     minutes: number
@@ -2108,6 +2118,20 @@ export interface PickingSupervision {
   sentToCashier: number
   team: Array<{ pickerId: string; picker: string; orders: number; avgMinutes: number | null; items: number; missingRate: number }>
   pickers: Array<{ id: string; name: string }>
+}
+/** Nomes que o app de separacao mostra em "Quem vai separar?" (30/12/2026). */
+export interface PickerPerson {
+  id: string
+  name: string
+  active: boolean
+}
+export const pickerPeopleAPI = {
+  list: () => api.get<PickerPerson[]>('/admin/picking/people'),
+  create: (name: string) => api.post<PickerPerson>('/admin/picking/people', { name }),
+  update: (id: string, data: { name?: string; active?: boolean }) => api.put<PickerPerson>(`/admin/picking/people/${id}`, data),
+  remove: (id: string) => api.delete(`/admin/picking/people/${id}`),
+  /** Diz ou corrige quem separou um pedido. */
+  identify: (taskId: string, personId: string) => api.post(`/admin/picking/tasks/${taskId}/identify`, { personId }),
 }
 export const pickingSupervisionAPI = {
   get: (period: 'day' | 'week') => api.get<PickingSupervision>('/admin/picking/supervision', { params: { period } }),

@@ -14,6 +14,18 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.32.0',
+    date: '30/12/2026',
+    title: 'Quem Separou Cada Pedido',
+    highlights: [
+      { type: 'feat', description: 'O app de separação pergunta quem vai separar antes de começar. O nome aparece no pedido, na lista, no histórico e no desempenho da equipe.' },
+      { type: 'feat', description: 'Em Separação, o quadro "Quem separa" cuida dos nomes: incluir, renomear, ocultar do app ou apagar. Os pedidos já separados guardam o nome.' },
+      { type: 'feat', description: 'O pedido abre com um resumo do que saiu do combinado: item em falta, troca e diferença no cupom.' },
+      { type: 'feat', description: 'Produto trocado no caixa aparece em uma linha só, com a diferença de valor.' },
+      { type: 'feat', description: 'Botão "Conferido": depois de olhar a diferença do cupom, o aviso sai da lista. Se o valor mudar, ele volta.' },
+    ],
+  },
+  {
     version: '1.31.0',
     date: '30/12/2026',
     title: 'Tela do Pedido Mais Clara, com o Tempo de Cada Etapa',

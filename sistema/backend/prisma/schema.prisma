@@ -858,7 +858,11 @@ model PickingTask {
   status        String            @default("PENDING")
   priority      Int               @default(0)
   slaDueAt      DateTime?
+  /// Conta do app (hoje a equipe usa uma so). Quem separou e a pessoa abaixo.
   assignedToId  String?
+  pickerPersonId String?
+  /// Copia do nome: apagar ou renomear a pessoa nao muda o pedido antigo.
+  pickerName    String?
   startedAt     DateTime?
   completedAt   DateTime?
   createdAt     DateTime          @default(now())
@@ -870,6 +874,21 @@ model PickingTask {
   @@index([tenantId, storeId, assignedToId, status])
   @@index([tenantId, storeId, slaDueAt])
   @@map("picking_tasks")
+}
+
+/// Quem separa, escolhido no app ao iniciar o pedido (30/12/2026). Cadastro na
+/// tela Separacao do admin; inativo = oculto no app.
+model PickerPerson {
+  id        String   @id @default(cuid())
+  tenantId  String   @default("tenant_default")
+  storeId   String   @default("store_default")
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, storeId, name])
+  @@map("picker_people")
 }
 
 model PickingTaskItem {

@@ -372,6 +372,44 @@ describe('PickingService', () => {
     })
   })
 
+  describe('quem esta separando (30/12/2026)', () => {
+    const ctx = { tenantId: 'tenant_default', storeId: 'store_default' }
+    const actor = { actorType: 'PICKER', actorId: 'picker-1' }
+    const ana = { id: 'p1', name: 'Ana' }
+
+    it('iniciar grava a pessoa na tarefa e no historico', async () => {
+      const task = { ...baseTask, status: 'PENDING', assignedToId: null }
+      mockPrismaService.pickingTask.findFirst.mockResolvedValue(task)
+      mockPrismaService.pickingTask.updateMany.mockResolvedValue({ count: 1 })
+      mockPrismaService.pickingTask.findUniqueOrThrow.mockResolvedValue({ ...task, status: 'IN_PROGRESS', pickerName: 'Ana' })
+      mockPrismaService.order.update.mockResolvedValue(baseOrder)
+      await service.startTask('task-1', ctx, actor, ana)
+      expect(mockPrismaService.pickingTask.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ pickerPersonId: 'p1', pickerName: 'Ana' }) }))
+      expect(mockPrismaService.orderEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ type: 'order.picking_started', payload: expect.objectContaining({ pickerName: 'Ana' }) }) })
+    })
+
+    const identify = async (orderStatus: string, who = actor, current: object = {}) => {
+      mockPrismaService.pickingTask.update.mockClear()
+      mockPrismaService.orderEvent.create.mockClear()
+      mockPrismaService.pickingTask.findFirst.mockResolvedValue({ ...baseTask, ...current })
+      mockPrismaService.order.findFirst.mockResolvedValue({ ...baseOrder, status: orderStatus })
+      return service.identifyPicker('task-1', ana, ctx, who)
+    }
+
+    it('trocar no meio registra; repetir o mesmo nome nao', async () => {
+      await identify('PICKING')
+      expect(mockPrismaService.orderEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ type: 'order.picker_identified' }) })
+      await identify('PICKING', actor, { pickerPersonId: 'p1', pickerName: 'Ana' })
+      expect(mockPrismaService.pickingTask.update).not.toHaveBeenCalled()
+    })
+
+    it('depois do caixa so o admin corrige', async () => {
+      await expect(identify('READY_FOR_CHECKOUT')).rejects.toThrow(BadRequestException)
+      await identify('COMPLETED', { actorType: 'ADMIN', actorId: 'a1' })
+      expect(mockPrismaService.pickingTask.update).toHaveBeenCalledWith({ where: { id: 'task-1' }, data: { pickerPersonId: 'p1', pickerName: 'Ana' } })
+    })
+  })
+
   // JON-73: tarefa JA em separacao por outro membro nao aceita item de um
   // segundo separador (pickItem passa por ensureTaskCanReceiveItems).
   describe('ensureTaskCanReceiveItems ownership (JON-73)', () => {

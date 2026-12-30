@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AlertCircle, ChevronRight, RefreshCw, User } from 'lucide-react'
-import { getApiErrorMessage, ordersAPI, pickingAPI, pickingSupervisionAPI, type PickingSupervision, type SubstitutionEvent } from '../../services/api'
+import { getApiErrorMessage, ordersAPI, pickerPeopleAPI, pickingAPI, pickingSupervisionAPI, type PickerPerson, type PickingSupervision, type SubstitutionEvent } from '../../services/api'
 import { OrderDetail } from './OrdersSection'
+import { PickerPeople } from '../../components/PickerPeople'
 
 // Separacao (refeita em 29/09/2026 com o Jonathan): acompanhamento, nao uma
 // segunda ferramenta de separar. Quem separa e o funcionario no app; aqui se
@@ -36,6 +37,7 @@ export default function PickingSection() {
   const [openOrderId, setOpenOrderId] = useState<string | null>(null)
   const [reassign, setReassign] = useState<{ taskId: string; code: string; pickerId: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [people, setPeople] = useState<PickerPerson[]>([])
   // Trocas de produto (antes na tela "Desempenho", removida em 29/09/2026).
   const [swaps, setSwaps] = useState<SubstitutionEvent[]>([])
 
@@ -43,6 +45,20 @@ export default function PickingSection() {
     const from = new Date(Date.now() - 30 * 86400000).toISOString()
     ordersAPI.listSubstitutions({ from, limit: 20 }).then((r) => setSwaps(r.data)).catch(() => setSwaps([]))
   }, [])
+
+  const loadPeople = useCallback(async () => {
+    const res = await pickerPeopleAPI.list()
+    setPeople(res.data)
+  }, [])
+  useEffect(() => {
+    loadPeople().catch((e) => setError(getApiErrorMessage(e, 'Não foi possível carregar os nomes dos separadores.')))
+  }, [loadPeople])
+
+  // A equipe usa uma conta so: com nomes cadastrados, trocar o separador e
+  // trocar a pessoa; sem nomes, a troca e de conta, como antes.
+  const names = people.filter((p) => p.active)
+  const byName = names.length > 0
+  const options: Array<{ id: string; name: string }> = byName ? names : data?.pickers || []
 
   const load = useCallback(async () => {
     try {
@@ -64,7 +80,8 @@ export default function PickingSection() {
     if (!reassign?.pickerId) return
     setSaving(true)
     try {
-      await pickingAPI.assignTask(reassign.taskId, reassign.pickerId)
+      if (byName) await pickerPeopleAPI.identify(reassign.taskId, reassign.pickerId)
+      else await pickingAPI.assignTask(reassign.taskId, reassign.pickerId)
       setReassign(null)
       await load()
     } catch (e) {
@@ -146,7 +163,7 @@ export default function PickingSection() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setReassign({ taskId: p.taskId, code: p.code, pickerId: p.pickerId || '' })}
+                          onClick={() => setReassign({ taskId: p.taskId, code: p.code, pickerId: (byName ? p.pickerPersonId : p.pickerId) || '' })}
                           className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50 sm:ml-0"
                           title="Trocar separador"
                         >
@@ -182,6 +199,10 @@ export default function PickingSection() {
                 ))}
               </ul>
             )}
+          </Panel>
+
+          <Panel title="Quem separa" aside="nomes que aparecem no app">
+            <PickerPeople people={people} onChanged={loadPeople} />
           </Panel>
 
           {/* Desempenho da equipe */}
@@ -262,7 +283,7 @@ export default function PickingSection() {
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/30 sm:items-center sm:p-4">
           <div className="w-full max-w-sm rounded-t-2xl bg-white p-5 sm:rounded-2xl">
             <h3 className="text-base font-semibold text-gray-900">Trocar separador · #{reassign.code}</h3>
-            <p className="mt-1 text-sm text-gray-500">O pedido passa para quem você escolher, que continua a separação no app de onde parou.</p>
+            <p className="mt-1 text-sm text-gray-500">{byName ? 'O pedido fica no nome de quem você escolher.' : 'O pedido passa para quem você escolher, que continua a separação no app de onde parou.'}</p>
             <select
               value={reassign.pickerId}
               onChange={(e) => setReassign({ ...reassign, pickerId: e.target.value })}
@@ -270,9 +291,9 @@ export default function PickingSection() {
               autoFocus
             >
               <option value="">Escolha…</option>
-              {data.pickers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {options.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            {data.pickers.length === 0 && <p className="mt-2 text-xs text-gray-500">Ninguém com acesso à Separação (confira em Equipe).</p>}
+            {options.length === 0 && <p className="mt-2 text-xs text-gray-500">Ninguém com acesso à Separação (confira em Equipe).</p>}
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => setReassign(null)} className="rounded-xl px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Voltar</button>
               <button type="button" disabled={!reassign.pickerId || saving} onClick={saveReassign} className="rounded-xl bg-gray-900 px-4 py-2 text-sm text-white disabled:opacity-40">

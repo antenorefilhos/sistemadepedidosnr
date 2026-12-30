@@ -30,6 +30,36 @@ export function orderMilestones(events: Evento[]): OrderMilestones {
   return out
 }
 
+/**
+ * Nome de quem separou em cada registro do app de separacao (id do evento ->
+ * nome). A conta e uma so para a equipe; vale a ultima pessoa que se identificou.
+ */
+export function pickerNames(events: Array<Evento & { id: string; actorType: string }>): Map<string, string> {
+  const out = new Map<string, string>()
+  let current: string | null = null
+  for (const e of events) {
+    if (e.type === 'order.picking_started' || e.type === 'order.picker_identified') {
+      const name = (e.payload as { pickerName?: unknown } | null)?.pickerName
+      if (typeof name === 'string' && name) current = name
+    }
+    if (current && e.actorType === 'PICKER') out.set(e.id, current)
+  }
+  return out
+}
+
+export const RECEIPT_REVIEWED = 'order.receipt_reviewed'
+type Conferencia = { receiptTotal?: number | null; orderTotal?: number | null }
+
+/**
+ * A diferenca do cupom ja foi conferida por alguem? So vale para os valores que
+ * a pessoa viu: se o cupom ou o pedido mudar depois, o aviso volta.
+ */
+export function receiptReviewHolds(payload: unknown, receiptTotal: number | null | undefined, orderTotal: number): boolean {
+  const seen = (payload || {}) as Conferencia
+  const same = (a?: number | null, b?: number | null) => a != null && b != null && Math.abs(Number(a) - Number(b)) < 0.005
+  return same(seen.receiptTotal, receiptTotal) && same(seen.orderTotal, orderTotal)
+}
+
 type Pagamento = { valorCupom?: number | null; valorTroco?: number | null; numeroCupom?: number | null; caixaPDV?: number | null; chaveNFCe?: string | null; meios?: Array<{ descricao: string; valor: number; troco: number }> }
 type LinhaGravada = { situacao?: string; erpProductId?: number | null; ean?: string | null; nome?: string; qtdFaturada?: number | null; valorFaturado?: number }
 

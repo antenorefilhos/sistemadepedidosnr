@@ -16,7 +16,7 @@ import { AntenorApiService } from '../integrations/antenor-api.service'
 import { OrderOrchestrationService } from '../integrations/order-orchestration.service'
 import { CreateOrderDto } from './dto/create-order.dto'
 import { UpdateOrderDto } from './dto/update-order.dto'
-import { MILESTONE_EVENTS, orderMilestones, receiptCheck } from './order-insights'
+import { MILESTONE_EVENTS, orderMilestones, receiptCheck, pickerNames, RECEIPT_REVIEWED, receiptReviewHolds } from './order-insights'
 import { AuditLogService } from '../audit-log/audit-log.service'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
@@ -932,28 +932,36 @@ export class OrdersService {
     })
 
     const byStaff = [...new Set(events.filter((e) => e.actorType !== 'CUSTOMER' && e.actorId).map((e) => e.actorId as string))]
-    const [staff, customerOrders] = await Promise.all([
+    const [staff, customerOrders, task] = await Promise.all([
       byStaff.length ? this.prisma.admin.findMany({ where: { id: { in: byStaff } }, select: { id: true, name: true } }) : [],
       // Quantos pedidos validos o cliente ja tinha feito ate este (contando ele).
       this.prisma.order.count({
         where: { ...tenantStoreWhere(context), customerId: order.customerId, createdAt: { lte: order.createdAt }, status: { notIn: ['CANCELLED', 'REFUNDED'] } },
       }),
+      this.prisma.pickingTask.findFirst({ where: { orderId: id, ...tenantStoreWhere(context) }, select: { id: true, pickerName: true } }),
     ])
     const names = new Map<string, string | null>(staff.map((s): [string, string | null] => [s.id, s.name]))
+    const pickers = pickerNames(events)
+    const receipt = receiptCheck(order.items, events, Number(order.discount || 0))
+    const withNames = events.map((e) => ({ ...e, actorName: pickers.get(e.id) || (e.actorId && names.get(e.actorId)) || null }))
+    const review = withNames.filter((e) => e.type === RECEIPT_REVIEWED).at(-1)
     return {
       ...order,
-      events: events.map((e) => ({ ...e, actorName: (e.actorId && names.get(e.actorId)) || null })),
+      events: withNames,
       times: orderMilestones(events),
-      receipt: receiptCheck(order.items, events, Number(order.discount || 0)),
+      receipt,
+      receiptReview: review && receiptReviewHolds(review.payload, receipt?.totalFaturado, order.total) ? { at: review.createdAt, by: review.actorName } : null,
+      pickerName: task?.pickerName ?? null,
+      pickingTaskId: task?.id ?? null,
       customerOrderNumber: customerOrders,
     }
   }
 
   /** Quando cada etapa aconteceu e o valor do cupom, para a lista de pedidos do admin. */
-  private async withTimesAndReceipt<T extends { id: string }>(orders: T[]) {
+  private async withTimesAndReceipt<T extends { id: string; total: number }>(orders: T[]) {
     if (orders.length === 0) return []
     const ids = orders.map((o) => o.id)
-    const [events, receipts] = await Promise.all([
+    const [events, receipts, reviews, tasks] = await Promise.all([
       this.prisma.orderEvent.findMany({
         where: { orderId: { in: ids }, type: { in: Object.keys(MILESTONE_EVENTS) } },
         orderBy: { createdAt: 'asc' },
@@ -965,11 +973,41 @@ export class OrdersService {
         FROM order_events
         WHERE "orderId" IN (${Prisma.join(ids)}) AND type IN ('order.invoice_reconciled', 'order.invoice_diverged')
         ORDER BY "orderId", "createdAt" DESC`,
+      this.prisma.orderEvent.findMany({
+        where: { orderId: { in: ids }, type: RECEIPT_REVIEWED },
+        orderBy: { createdAt: 'asc' },
+        select: { orderId: true, payload: true },
+      }),
+      this.prisma.pickingTask.findMany({ where: { orderId: { in: ids }, pickerName: { not: null } }, select: { orderId: true, pickerName: true } }),
     ])
     const byOrder = new Map<string, typeof events>()
     for (const e of events) byOrder.set(e.orderId, [...(byOrder.get(e.orderId) || []), e])
     const receiptByOrder = new Map(receipts.map((r) => [r.orderId, r.value]))
-    return orders.map((o) => ({ ...o, times: orderMilestones(byOrder.get(o.id) || []), receiptTotal: receiptByOrder.get(o.id) ?? null }))
+    const reviewByOrder = new Map(reviews.map((r) => [r.orderId, r.payload]))
+    const pickerByOrder = new Map(tasks.map((t) => [t.orderId, t.pickerName]))
+    return orders.map((o) => {
+      const receiptTotal = receiptByOrder.get(o.id) ?? null
+      return {
+        ...o,
+        times: orderMilestones(byOrder.get(o.id) || []),
+        receiptTotal,
+        receiptReviewed: receiptReviewHolds(reviewByOrder.get(o.id), receiptTotal, o.total),
+        pickerName: pickerByOrder.get(o.id) ?? null,
+      }
+    })
+  }
+
+  /**
+   * "Conferido" na diferenca do cupom (30/12/2026): guarda os valores que a
+   * pessoa viu, calculados aqui. `reviewed: false` desfaz.
+   */
+  async reviewReceipt(id: string, reviewed: boolean, context: Partial<OrderTenantContext>, actor?: OrderOmsActor) {
+    const order = await this.findAdminOrder(id, context)
+    if (!order.receipt) throw new BadRequestException('Este pedido ainda não tem cupom conferido.')
+    await this.recordOrderEvent(order, RECEIPT_REVIEWED, reviewed
+      ? { receiptTotal: order.receipt.totalFaturado, orderTotal: order.total, diferenca: order.receipt.diferenca }
+      : { receiptTotal: null, orderTotal: null }, actor)
+    return this.findAdminOrder(id, context)
   }
 
   async addOrderEvent(

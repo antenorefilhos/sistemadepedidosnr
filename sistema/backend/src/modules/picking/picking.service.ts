@@ -31,6 +31,9 @@ type PickingActor = {
   actorId?: string
 }
 
+/** Pessoa escolhida no app (PickerPerson). */
+export type PickerIdentity = { id: string; name: string }
+
 type PickingTaskWithItems = Prisma.PickingTaskGetPayload<{
   include: { items: true }
 }>
@@ -406,7 +409,7 @@ export class PickingService {
     return detailed
   }
 
-  async startTask(id: string, context: Partial<PickingTenantContext>, actor?: PickingActor) {
+  async startTask(id: string, context: Partial<PickingTenantContext>, actor?: PickingActor, person?: PickerIdentity | null) {
     const task = await this.findTaskForOperation(id, context)
     if (['COMPLETED', 'CANCELLED'].includes(task.status)) {
       throw new BadRequestException('Tarefa de separacao ja esta encerrada.')
@@ -434,6 +437,7 @@ export class PickingService {
         status: 'IN_PROGRESS',
         startedAt,
         assignedToId,
+        ...(person ? { pickerPersonId: person.id, pickerName: person.name } : {}),
       },
     })
     if (claim.count !== 1) {
@@ -455,12 +459,33 @@ export class PickingService {
       taskId: task.id,
       assignedToId,
       startedAt: startedAt.toISOString(),
+      pickerName: updated.pickerName ?? null,
     }, actor)
 
     this.notificationsService.notifyOrderStatusChange(task.orderId, 'PICKING').catch(() => {})
 
     const [detailed] = await this.attachTaskDetails([updated], context)
     return detailed
+  }
+
+  /**
+   * Quem esta separando (30/12/2026). Serve para trocar o nome no meio e para a
+   * separacao que comecou sem ele. Depois do caixa o nome nao muda mais no app;
+   * o admin pode corrigir a qualquer hora.
+   */
+  async identifyPicker(id: string, person: PickerIdentity, context: Partial<PickingTenantContext>, actor?: PickingActor) {
+    const task = await this.findTaskForOperation(id, context)
+    const order = await this.findOrderForPicking(task.orderId, context)
+    if (actor?.actorType !== 'ADMIN') this.assertStillInPicking(order.status)
+    if (task.pickerPersonId !== person.id) {
+      await this.prisma.pickingTask.update({ where: { id: task.id }, data: { pickerPersonId: person.id, pickerName: person.name } })
+      await this.recordOrderEvent(order, 'order.picker_identified', {
+        taskId: task.id,
+        previousPickerName: task.pickerName ?? null,
+        pickerName: person.name,
+      }, actor)
+    }
+    return this.findTask(task.id, context)
   }
 
   async pickItem(
@@ -1444,7 +1469,8 @@ export class PickingService {
           dav: o.erpDav,
           customer: o.customer?.name || '',
           pickerId: t.assignedToId,
-          picker: t.assignedToId ? nameOf.get(t.assignedToId) || 'desconhecido' : null,
+          pickerPersonId: t.pickerPersonId,
+          picker: t.pickerName || (t.assignedToId ? nameOf.get(t.assignedToId) || 'desconhecido' : null),
           waitingCustomer: o.status === 'WAITING_CUSTOMER_SUBSTITUTION' || t.status === 'WAITING_SUBSTITUTION',
           minutes,
           late: minutes >= 45,
@@ -1477,10 +1503,12 @@ export class PickingService {
       where: { ...scoped, status: 'COMPLETED', completedAt: { gte: from } },
       include: { items: { select: { status: true } } },
     })
-    const perf = new Map<string, { orders: number; minutes: number; timed: number; items: number; missing: number }>()
+    const perf = new Map<string, { picker: string; orders: number; minutes: number; timed: number; items: number; missing: number }>()
     for (const t of done) {
-      const key = t.assignedToId || 'sem-separador'
-      const e = perf.get(key) || { orders: 0, minutes: 0, timed: 0, items: 0, missing: 0 }
+      // Por pessoa; a conta do app so quando ninguem se identificou.
+      const key = t.pickerPersonId || t.assignedToId || 'sem-separador'
+      const picker = t.pickerName || (t.assignedToId ? nameOf.get(t.assignedToId) || 'desconhecido' : 'Sem separador')
+      const e = perf.get(key) || { picker, orders: 0, minutes: 0, timed: 0, items: 0, missing: 0 }
       e.orders += 1
       if (t.startedAt && t.completedAt) {
         e.minutes += (t.completedAt.getTime() - t.startedAt.getTime()) / 60000
@@ -1493,7 +1521,7 @@ export class PickingService {
     const team = [...perf.entries()]
       .map(([id, e]) => ({
         pickerId: id,
-        picker: id === 'sem-separador' ? 'Sem separador' : nameOf.get(id) || 'desconhecido',
+        picker: e.picker,
         orders: e.orders,
         avgMinutes: e.timed ? Math.round(e.minutes / e.timed) : null,
         items: e.items,

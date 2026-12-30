@@ -269,6 +269,10 @@ function OrderCard({ order, onTap }: { order: Order; onTap: () => void }) {
         </span>
       </div>
 
+      {order.pickingTask?.pickerName && (isInProgress || isSeparated) && (
+        <p className="mt-1.5 text-xs text-gray-600">{isInProgress ? 'Separando' : 'Separado por'}: <span className="font-semibold text-gray-900">{order.pickingTask.pickerName}</span></p>
+      )}
+
       {isInProgress && (
         <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden">
           <div

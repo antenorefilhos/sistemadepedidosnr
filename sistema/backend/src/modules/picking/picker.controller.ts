@@ -9,6 +9,7 @@ import { getTenantContext, TenantContextRequest } from '../../common/tenant/tena
 import {
   AddItemToOrderDto,
   FinishPickingTaskDto,
+  IdentifyPickerDto,
   MissingPickingItemDto,
   PickPickingItemDto,
   ResetPickedItemDto,
@@ -17,6 +18,7 @@ import {
   DecideSuggestionDto,
 } from './dto/picking.dto'
 import { PickingService } from './picking.service'
+import { PickerPeopleService } from './picker-people.service'
 import { OrdersService } from '../orders/orders.service'
 import { RelaxedThrottle } from '../../common/decorators/relaxed-throttle.decorator'
 
@@ -30,6 +32,7 @@ export class PickerController {
   constructor(
     private readonly pickingService: PickingService,
     private readonly ordersService: OrdersService,
+    private readonly people: PickerPeopleService,
   ) {}
 
   @Get('orders')
@@ -47,23 +50,35 @@ export class PickerController {
   @Get('orders/:orderId')
   @ApiOperation({ summary: 'Ver o pedido sem iniciar a separacao' })
   async viewOrder(@Param('orderId') orderId: string, @Req() req: TenantContextRequest) {
-    return this.pickingService.viewOrder(orderId, getTenantContext(req))
+    const ctx = getTenantContext(req)
+    const [view, people] = await Promise.all([this.pickingService.viewOrder(orderId, ctx), this.people.listActive(ctx)])
+    return { ...view, people }
   }
 
   @Post('orders/:orderId/start')
   @ApiOperation({ summary: 'Iniciar separacao de um pedido' })
   async startOrderPicking(
     @Param('orderId') orderId: string,
+    @Body() dto: IdentifyPickerDto,
     @Req() req: TenantContextRequest,
   ) {
     const ctx = getTenantContext(req)
     const actor = this.actorFromRequest(req)
+    const person = dto?.personId ? await this.people.findActive(dto.personId, ctx) : null
     const task = await this.pickingService.ensureTaskForOrder(orderId, ctx, { assignedToId: req.user?.id }, actor)
     // Reabrir o pedido enquanto espera o cliente nao recomeca a separacao (08/10/2026).
     if (task.status === 'PENDING') {
-      return this.pickingService.startTask(task.id, ctx, actor)
+      return this.pickingService.startTask(task.id, ctx, actor, person)
     }
-    return task
+    return person ? this.pickingService.identifyPicker(task.id, person, ctx, actor) : task
+  }
+
+  @Post('tasks/:id/identify')
+  @ApiOperation({ summary: 'Dizer ou trocar quem esta separando' })
+  async identify(@Param('id') id: string, @Body() dto: IdentifyPickerDto, @Req() req: TenantContextRequest) {
+    const ctx = getTenantContext(req)
+    const person = await this.people.findActive(String(dto.personId || ''), ctx)
+    return this.pickingService.identifyPicker(id, person, ctx, this.actorFromRequest(req))
   }
 
   @Post('orders/:orderId/send-to-cashier')

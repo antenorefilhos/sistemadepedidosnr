@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { ArrowLeft, Check, ClipboardList, Loader2, MapPin, MessageCircle, Package, Plus } from 'lucide-react'
-import { pickerApi, PickingTask, PickingTaskItem, Order } from '../services/api'
+import { ArrowLeft, Check, ClipboardList, Loader2, MapPin, MessageCircle, Package, Plus, User } from 'lucide-react'
+import { pickerApi, PickerPerson, PickingTask, PickingTaskItem, Order } from '../services/api'
 import { previewTask } from '../utils/previewTask'
 import { scheduleInfo } from '../utils/schedule'
 import { getOrderPdvCode, hasPdvCode } from '../utils/orderCode'
@@ -17,6 +17,7 @@ import { weightShort } from '../utils/weight'
 import { ManualConfirmModal } from '../components/ManualConfirmModal'
 import { AddItemScreen } from '../components/AddItemScreen'
 import { ReviewScreen } from '../components/ReviewScreen'
+import { IdentifyModal } from '../components/IdentifyModal'
 
 // Motivo de nao ter tarefa de separacao quando o pedido nao e elegivel (ver
 // ensureTaskForOrder no backend). Sem isso, um pedido cancelado ou ja
@@ -64,6 +65,10 @@ interface ConfirmState {
 export default function OrderPicking({ orderId, onBack }: { orderId: string; onBack: () => void }) {
   const [task, setTask] = useState<PickingTask | null>(null)
   const [order, setOrder] = useState<Order | null>(null)
+  // Quem esta separando (30/12/2026): a conta do app e uma so para a equipe.
+  // `then` continua o que o separador tinha tocado antes de dizer o nome.
+  const [people, setPeople] = useState<PickerPerson[]>([])
+  const [identify, setIdentify] = useState<{ then?: (task: PickingTask) => void } | null>(null)
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState(false)
   const [confirm, setConfirm] = useState<ConfirmState>({ mode: null, itemId: null, taskItemId: null, ean: '' })
@@ -100,6 +105,7 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
       const { data } = await pickerApi.viewOrder(orderId)
       setOrder(data.order)
       setTask(data.task ?? previewTask(data.order))
+      setPeople(data.people || [])
     } catch {
       toast.error('Erro ao carregar pedido')
     } finally {
@@ -168,6 +174,37 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
     return { taskId: data.id, itemId: real.id }
   }
 
+  /** Com nomes cadastrados, nada comeca sem saber quem separa. */
+  const withPicker = (then: (task: PickingTask) => void) => {
+    if (!task) return
+    if (people.length > 0 && !task.pickerPersonId) setIdentify({ then })
+    else then(task)
+  }
+
+  const onItem = (taskItem: PickingTaskItem, run: (item: PickingTaskItem) => void) =>
+    withPicker((current) => {
+      // Ao iniciar, a lista de previa vira a tarefa de verdade, com outros ids.
+      const real = current.items.find((i) => i.orderItemId === taskItem.orderItemId)
+      if (real) run(real)
+    })
+
+  const startPicking = async (person?: PickerPerson) => {
+    setActionLoading(true)
+    try {
+      const { data } = await pickerApi.startOrderPicking(orderId, person?.id)
+      setTask(data)
+      setOrder(data.order || null)
+      const then = identify?.then
+      setIdentify(null)
+      if (then) then(data)
+      else toast.success(person ? `Separação com ${person.name}` : 'Separação iniciada')
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Não foi possível iniciar a separação')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
   const refreshTask = async (id = task?.id) => {
     if (!id) return
     try {
@@ -195,6 +232,8 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
       await refreshTask()
       setTakeoverConfirm(false)
       toast.success('Separação assumida')
+      // Outra pessoa assumiu: o nome de quem separa muda junto.
+      if (people.length > 0) setIdentify({})
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Erro ao assumir')
     } finally {
@@ -704,6 +743,19 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
             </button>
           </div>
         )}
+        {task?.id && !lockedByOther && (task.pickerName || (people.length > 0 && !isSentToCashier)) && (
+          <div className="flex min-h-[52px] items-center gap-2.5 rounded-xl border border-gray-100 bg-white px-4 py-2 text-sm">
+            <User size={16} className="shrink-0 text-brand-500" />
+            <span className="min-w-0 flex-1 truncate text-gray-900">
+              {task.pickerName ? <>{isSentToCashier ? 'Separado por' : 'Separando'}: <strong>{task.pickerName}</strong></> : 'Quem está separando?'}
+            </span>
+            {!isSentToCashier && people.length > 0 && (
+              <button onClick={() => setIdentify({})} disabled={actionLoading} className="-mr-2 h-10 shrink-0 rounded-lg px-3 font-semibold text-brand-600 active:bg-gray-100">
+                {task.pickerName ? 'Trocar' : 'Escolher'}
+              </button>
+            )}
+          </div>
+        )}
         {schedule && (
           <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 text-sm text-blue-800">
             <strong>Agendado para {schedule.when}.</strong>
@@ -754,11 +806,11 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
                 orderItem={getOrderItemForTaskItem(item)}
                 expanded={expandedItem === item.id}
                 onToggle={() => setExpandedItem(expandedItem === item.id ? null : item.id)}
-                onScan={() => handleScan(item)}
-                onEan={() => handleEanMode(item)}
-                onManual={() => handleManualMode(item)}
-                onMissing={() => handleMissingDirect(item)}
-                onSubstitute={() => handleSubstituteStart(item)}
+                onScan={() => onItem(item, handleScan)}
+                onEan={() => onItem(item, handleEanMode)}
+                onManual={() => onItem(item, handleManualMode)}
+                onMissing={() => onItem(item, handleMissingDirect)}
+                onSubstitute={() => onItem(item, handleSubstituteStart)}
                 disabled={actionLoading || isSentToCashier}
               />
             ))}
@@ -799,7 +851,7 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
         {/* Add item button */}
         {!isSentToCashier && task && (
           <button
-            onClick={() => setAddItemModal(true)}
+            onClick={() => withPicker(() => setAddItemModal(true))}
             className="w-full h-12 rounded-xl border-2 border-dashed border-gray-300 text-gray-500 text-sm font-medium flex items-center justify-center gap-2 active:bg-gray-50 mt-2"
           >
             <Plus size={16} />
@@ -843,6 +895,17 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
             onClose={() => setConfirm({ mode: null, itemId: null, taskItemId: null, ean: '' })}
           />
         </Modal>
+      )}
+
+      {identify && (
+        <IdentifyModal
+          people={people}
+          currentId={task?.pickerPersonId}
+          started={Boolean(task?.id)}
+          busy={actionLoading}
+          onPick={startPicking}
+          onClose={() => setIdentify(null)}
+        />
       )}
 
       {takeoverConfirm && (
@@ -1014,10 +1077,16 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
                   </button>
                 )}
               </div>
+            ) : pending.length > 0 && !task?.id ? (
+              <>
+                <button onClick={() => (people.length > 0 ? setIdentify({}) : startPicking())} disabled={actionLoading} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 font-semibold text-white disabled:opacity-60">
+                  {actionLoading ? <Loader2 size={16} className="animate-spin" /> : `Iniciar separação (${pending.length} ${pending.length === 1 ? 'item' : 'itens'})`}
+                </button>
+                <p className="pt-1.5 text-center text-xs text-gray-500">Só conferindo? Pode voltar, nada muda no pedido.</p>
+              </>
             ) : pending.length > 0 ? (
               <p className="py-2 text-center text-sm font-semibold text-gray-600">
-                {task?.id ? 'Falta separar' : 'Só conferindo ·'} {pending.length} {pending.length === 1 ? 'item' : 'itens'}
-                {!task?.id && <span className="block text-xs font-normal text-gray-500">A separação começa quando você separar o primeiro item</span>}
+                Falta separar {pending.length} {pending.length === 1 ? 'item' : 'itens'}
               </p>
             ) : subs.unsent.length > 0 ? (
               <button onClick={handleSendSuggestions} disabled={actionLoading} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] font-semibold text-white disabled:opacity-60">
@@ -1032,7 +1101,7 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
                 Sem resposta: seguir sem as trocas
               </button>
             ) : canSendToCashier ? (
-              <button onClick={() => setReviewMode(true)} disabled={actionLoading} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-600 font-semibold text-white disabled:opacity-60">
+              <button onClick={() => withPicker(() => setReviewMode(true))} disabled={actionLoading} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-600 font-semibold text-white disabled:opacity-60">
                 <ClipboardList size={16} /> Revisar e enviar ao caixa
               </button>
             ) : null}

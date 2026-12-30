@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { Roles } from '../../common/decorators/roles.decorator'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
@@ -10,12 +10,15 @@ import {
   ConferencePickingTaskDto,
   CreatePickingTaskDto,
   FinishPickingTaskDto,
+  IdentifyPickerDto,
   MissingPickingItemDto,
   PackingChecklistDto,
+  PickerPersonDto,
   PickPickingItemDto,
   SubstitutePickingItemDto,
 } from './dto/picking.dto'
 import { PickingService } from './picking.service'
+import { PickerPeopleService } from './picker-people.service'
 import { RelaxedThrottle } from '../../common/decorators/relaxed-throttle.decorator'
 
 @ApiTags('Admin Picking')
@@ -25,7 +28,42 @@ import { RelaxedThrottle } from '../../common/decorators/relaxed-throttle.decora
 @RelaxedThrottle()
 @Controller('admin/picking')
 export class AdminPickingController {
-  constructor(private readonly pickingService: PickingService) {}
+  constructor(
+    private readonly pickingService: PickingService,
+    private readonly people: PickerPeopleService,
+  ) {}
+
+  @Get('people')
+  @ApiOperation({ summary: 'Nomes de quem separa, com os ocultos' })
+  async listPeople(@Req() req: TenantContextRequest) {
+    return this.people.list(getTenantContext(req))
+  }
+
+  @Post('people')
+  @ApiOperation({ summary: 'Incluir quem separa' })
+  async createPerson(@Body() dto: PickerPersonDto, @Req() req: TenantContextRequest) {
+    return this.people.create(dto.name || '', getTenantContext(req))
+  }
+
+  @Put('people/:id')
+  @ApiOperation({ summary: 'Renomear, ocultar ou mostrar quem separa' })
+  async updatePerson(@Param('id') id: string, @Body() dto: PickerPersonDto, @Req() req: TenantContextRequest) {
+    return this.people.update(id, dto, getTenantContext(req))
+  }
+
+  @Delete('people/:id')
+  @ApiOperation({ summary: 'Apagar quem separa (os pedidos ja separados guardam o nome)' })
+  async removePerson(@Param('id') id: string, @Req() req: TenantContextRequest) {
+    return this.people.remove(id, getTenantContext(req))
+  }
+
+  @Post('tasks/:id/identify')
+  @ApiOperation({ summary: 'Corrigir quem separou o pedido' })
+  async identify(@Param('id') id: string, @Body() dto: IdentifyPickerDto, @Req() req: TenantContextRequest) {
+    const ctx = getTenantContext(req)
+    const person = await this.people.findActive(String(dto.personId || ''), ctx)
+    return this.pickingService.identifyPicker(id, person, ctx, this.actorFromRequest(req))
+  }
 
   @Get('supervision')
   @ApiOperation({ summary: 'Acompanhamento da separacao: fila agora e desempenho por separador' })

@@ -1238,6 +1238,14 @@ O PDV grava o cabeçalho do cupom antes dos itens. A conferência que roda no fa
 
 Tempo do pedido (`admin/src/utils/orderTimes.ts`): a hora do cupom vem do PDV e é confiável; "entregue" e "concluído" são cliques da equipe, muitas vezes no dia seguinte. Clique mais de 3 h depois do cupom não vira "levou 24 h".
 
+**"Conferido" (30/12/2026):** o evento `order.receipt_reviewed` guarda o total do cupom e o do pedido que a pessoa viu, calculados no servidor. O aviso só fica fora da lista enquanto os dois valores forem os mesmos (`receiptReviewHolds`); mudou um deles, volta. A troca feita no caixa em uma linha só é apresentação (`admin/src/utils/receiptReview.ts`: nome e valor parecidos); na dúvida ficam duas linhas, e a conferência gravada não muda.
+
+## Quem separou o pedido (30/12/2026)
+
+A equipe usa **uma conta só** no app de separação ("Separador 01"), então `picking_tasks.assignedToId` não diz quem separou. A pessoa vem de `picker_people` (cadastro em Separação > Quem separa: incluir, renomear, ocultar, apagar), escolhida no app antes de começar, e fica em `picking_tasks.pickerPersonId/pickerName`. O **nome é cópia de propósito**: apagar ou renomear a pessoa não muda pedido antigo. Regras: abrir o pedido continua sem gravar nada; sem nenhum nome ativo o app não pergunta; depois do caixa só o admin corrige o nome. O histórico usa o nome da pessoa nos registros do app (`pickerNames`, `order-insights.ts`).
+
+No ERP, segundo a consulta do ORQ-API ao DORSAL, "Vendedor" é `tbPedido.cdVendedor` (código de `tbVendedor`, vazia em 30/12) e "Usuário" é `tbPedido.cdUsuario` (código de `tbSolUsuario`, os logins). Nenhum aceita texto. O envio ainda **não existe**: depende de o Jonathan decidir o cadastro e de um teste combinado no PDV.
+
 ## Página do produto (revisão de 07/10/2026)
 
 Primeira página da revisão do storefront. Regras que valem além dela:

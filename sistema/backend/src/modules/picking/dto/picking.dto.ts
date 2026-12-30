@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsDateString, IsIn, IsNumber, IsObject, IsOptional, IsString, Min } from 'class-validator'
+import { IsArray, IsBoolean, IsDateString, IsIn, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min } from 'class-validator'
 
 export class CreatePickingTaskDto {
   @IsString()
@@ -20,6 +20,24 @@ export class CreatePickingTaskDto {
 export class AssignPickingTaskDto {
   @IsString()
   pickerId: string
+}
+
+/** Quem esta separando (PickerPerson); sem ele, a separacao segue sem nome. */
+export class IdentifyPickerDto {
+  @IsOptional()
+  @IsString()
+  personId?: string
+}
+
+export class PickerPersonDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  name?: string
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean
 }
 
 export class PickPickingItemDto {

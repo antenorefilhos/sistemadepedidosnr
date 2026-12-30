@@ -24,6 +24,8 @@ const EVENT_LABEL: Record<string, string> = {
   'order.picking_arrival_sent': 'Equipe avisada na abertura da loja',
   'order.picking_reminder_sent': 'Lembrete de separação enviado à equipe',
   'order.picking_started': 'Separação iniciada',
+  'order.picker_identified': 'Separador informado',
+  'order.receipt_reviewed': 'Diferença do cupom conferida',
   'order.picking_pending': 'Aguardando separação',
   'order.picking_completed': 'Separação concluída',
   'order.picking_finished': 'Separação concluída',
@@ -64,6 +66,9 @@ const EVENT_LABEL: Record<string, string> = {
 function eventDetail(ev: { type: string; payload?: unknown }): string | null {
   const p = (ev.payload || {}) as Record<string, unknown>
   if (typeof p.reason === 'string' && p.reason) return p.reason
+  if (ev.type === 'order.picking_started' && typeof p.pickerName === 'string') return `Separador: ${p.pickerName}`
+  if (ev.type === 'order.picker_identified') return [p.previousPickerName, p.pickerName].filter(Boolean).join(' → ') || null
+  if (ev.type === 'order.receipt_reviewed') return p.receiptTotal == null ? 'Conferência desfeita' : null
   if (ev.type === 'order.invoiced') {
     // hrRegistro vem do PDV em hora local, gravada com "Z": le o texto, nao converte.
     const hr = typeof p.hrRegistro === 'string' ? p.hrRegistro : ''

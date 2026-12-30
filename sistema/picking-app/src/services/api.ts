@@ -123,6 +123,9 @@ export interface PickingTask {
   orderId: string
   assignedToId: string | null
   assignedToName?: string | null
+  /** Quem se identificou para separar (30/12/2026). */
+  pickerPersonId?: string | null
+  pickerName?: string | null
   status: string
   priority: number
   slaDueAt: string | null
@@ -131,6 +134,12 @@ export interface PickingTask {
   createdAt: string
   items: PickingTaskItem[]
   order?: Order
+}
+
+/** Nome cadastrado no admin para "Quem vai separar?". */
+export interface PickerPerson {
+  id: string
+  name: string
 }
 
 export const pickerApi = {
@@ -144,10 +153,10 @@ export const pickerApi = {
 
   /** So olhar: nao inicia a separacao. `task` null = ninguem comecou. */
   viewOrder: (orderId: string) =>
-    api.get<{ order: Order; task: PickingTask | null }>(`/picker/orders/${orderId}`),
+    api.get<{ order: Order; task: PickingTask | null; people?: PickerPerson[] }>(`/picker/orders/${orderId}`),
 
-  startOrderPicking: (orderId: string) =>
-    api.post<PickingTask>(`/picker/orders/${orderId}/start`),
+  startOrderPicking: (orderId: string, personId?: string) =>
+    api.post<PickingTask>(`/picker/orders/${orderId}/start`, personId ? { personId } : {}),
 
   sendToCashier: (orderId: string, data?: { deliveryInstructions?: string }) =>
     api.post<Order>(`/picker/orders/${orderId}/send-to-cashier`, data || {}),

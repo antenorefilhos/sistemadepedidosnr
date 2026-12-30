@@ -1,4 +1,4 @@
-import { orderMilestones, receiptCheck } from './order-insights'
+import { orderMilestones, pickerNames, receiptCheck, receiptReviewHolds } from './order-insights'
 
 const at = (hm: string) => new Date(`2026-12-30T${hm}:00Z`)
 const ev = (type: string, hm: string, payload: unknown = {}) => ({ type: `order.${type}`, createdAt: at(hm), payload })
@@ -57,5 +57,36 @@ describe('receiptCheck', () => {
     const r = receiptCheck(items, [ev('invoice_diverged', '14:00', payload)])!
     expect(r.diferenca).toBe(59.8)
     expect(r.itens.at(-1)).toMatchObject({ situacao: 'ADICIONADO_NO_CAIXA', nome: 'CAFE' })
+  })
+})
+
+describe('pickerNames', () => {
+  const row = (id: string, type: string, actorType: string, payload: unknown = {}) => ({ id, actorType, ...ev(type, '12:00', payload) })
+  it('cada registro do app leva o nome de quem estava separando', () => {
+    const names = pickerNames([
+      row('1', 'picking_task_created', 'PICKER'),
+      row('2', 'picking_started', 'PICKER', { pickerName: 'Ana' }),
+      row('3', 'item_picked', 'PICKER'),
+      row('4', 'picker_identified', 'ADMIN', { pickerName: 'Bia' }),
+      row('5', 'sent_to_cashier', 'PICKER'),
+    ])
+    expect([...names]).toEqual([['2', 'Ana'], ['3', 'Ana'], ['5', 'Bia']])
+  })
+  it('separacao antiga, sem nome, fica como estava', () => {
+    expect(pickerNames([row('1', 'picking_started', 'PICKER'), row('2', 'item_picked', 'PICKER')]).size).toBe(0)
+  })
+})
+
+describe('receiptReviewHolds', () => {
+  const seen = { receiptTotal: 28.22, orderTotal: 39.22 }
+  it('vale enquanto cupom e pedido forem os mesmos', () => {
+    expect(receiptReviewHolds(seen, 28.22, 39.22)).toBe(true)
+    expect(receiptReviewHolds(seen, 30, 39.22)).toBe(false)
+    expect(receiptReviewHolds(seen, 28.22, 41)).toBe(false)
+  })
+  it('sem conferencia, desfeita ou sem cupom nao vale', () => {
+    expect(receiptReviewHolds(undefined, 28.22, 39.22)).toBe(false)
+    expect(receiptReviewHolds({ receiptTotal: null, orderTotal: null }, 28.22, 39.22)).toBe(false)
+    expect(receiptReviewHolds(seen, null, 39.22)).toBe(false)
   })
 })

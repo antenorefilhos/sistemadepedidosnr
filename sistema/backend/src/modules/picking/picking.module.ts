@@ -7,12 +7,13 @@ import { AdminPickingController } from './picking.controller'
 import { PickerController } from './picker.controller'
 import { CustomerSubstitutionsController } from './customer-substitutions.controller'
 import { PickingService } from './picking.service'
+import { PickerPeopleService } from './picker-people.service'
 import { ScheduledOrderReminderScheduler } from './scheduled-order-reminder.scheduler'
 
 @Module({
   imports: [NotificationsModule, IntegrationsModule, OrdersModule],
   controllers: [AdminPickingController, PickerController, CustomerSubstitutionsController],
-  providers: [PickingService, ScheduledOrderReminderScheduler, TenantAccessGuard],
+  providers: [PickingService, PickerPeopleService, ScheduledOrderReminderScheduler, TenantAccessGuard],
   exports: [PickingService],
 })
 export class PickingModule {}
