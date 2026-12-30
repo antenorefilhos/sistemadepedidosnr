@@ -1,3 +1,4 @@
+import type { OrderTimes } from '../utils/orderTimes'
 import axios from 'axios'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
@@ -625,6 +626,30 @@ export interface AdminOrderSummary {
   addressSnapshot?: { neighborhood?: string; street?: string; number?: string } | null
   customer?: { id: string; name: string; whatsapp?: string | null } | null
   _count?: { items: number }
+  delivery?: number
+  times?: OrderTimes
+  /** Valor do cupom do caixa, sem frete. */
+  receiptTotal?: number | null
+}
+
+/** Cupom do caixa contra o que foi separado (o servidor refaz a conta a cada leitura). */
+export interface OrderReceiptCheck {
+  temDivergencia: boolean
+  totalSeparado: number
+  totalFaturado: number
+  diferenca: number
+  checkedAt: string
+  itens: Array<{
+    situacao: 'CONFERE' | 'EM_FALTA' | 'FALTA_COBRADA' | 'QUANTIDADE_DIVERGENTE' | 'VALOR_DIVERGENTE' | 'CANCELADO_NO_CAIXA' | 'NAO_FATURADO' | 'ADICIONADO_NO_CAIXA'
+    nome: string
+    erpProductId: number | null
+    qtdSeparada: number | null
+    qtdFaturada: number
+    valorSeparado: number
+    valorFaturado: number
+    diferenca: number
+  }>
+  pagamento: { valorCupom?: number | null; numeroCupom?: number | null; caixaPDV?: number | null; meios?: Array<{ descricao: string; valor: number; troco: number }> } | null
 }
 
 export interface AdminOrderEvent {
@@ -634,6 +659,7 @@ export interface AdminOrderEvent {
   payload: Record<string, unknown>
   actorType: string
   actorId?: string | null
+  actorName?: string | null
   createdAt: string
 }
 
@@ -678,6 +704,12 @@ export interface AdminOrder {
   deliverySnapshot?: { freeShippingReason?: 'FIRST_ORDER' | 'EARNED' | null; freeAbove?: number | null } | null
   createdAt: string
   events?: AdminOrderEvent[]
+  times?: OrderTimes
+  receipt?: OrderReceiptCheck | null
+  /** Quantos pedidos validos o cliente tinha ate este, contando ele. */
+  customerOrderNumber?: number
+  /** Ajuste da separacao no caixa: PENDING | SENT | TOO_LATE. */
+  erpItemsSync?: string | null
 }
 
 export interface PickingTaskItem {

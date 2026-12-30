@@ -46,7 +46,7 @@ export type ItemChange = { kind: ChangeKind; approved: number; final: number | n
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 const asNumber = (v: number | string | null | undefined) => (v === null || v === undefined || v === '' ? null : Number(v))
-const isWeighed = (p?: AdjustmentItem['product']) => Boolean(p?.isFractional) || ['kg', 'quilo', 'g'].includes(String(p?.unit || '').toLowerCase())
+export const isWeighed = (p?: AdjustmentItem['product']) => Boolean(p?.isFractional) || ['kg', 'quilo', 'g'].includes(String(p?.unit || '').toLowerCase())
 
 /** O que mudou num item entre o que o cliente aprovou e o que foi separado. */
 export function itemChange(item: AdjustmentItem, all: AdjustmentItem[]): ItemChange {
@@ -68,7 +68,7 @@ export const CHANGE_LABEL: Record<Exclude<ChangeKind, 'same' | 'pending'> | 'oth
   missing: 'Itens em falta',
   weight: 'Peso diferente do pedido',
   quantity: 'Quantidade alterada',
-  added: 'Itens incluídos pelo separador',
+  added: 'Itens incluídos depois',
   substitution: 'Trocas',
   other: 'Frete e desconto',
 }

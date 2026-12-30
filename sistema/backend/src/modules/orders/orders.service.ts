@@ -16,6 +16,7 @@ import { AntenorApiService } from '../integrations/antenor-api.service'
 import { OrderOrchestrationService } from '../integrations/order-orchestration.service'
 import { CreateOrderDto } from './dto/create-order.dto'
 import { UpdateOrderDto } from './dto/update-order.dto'
+import { MILESTONE_EVENTS, orderMilestones, receiptCheck } from './order-insights'
 import { AuditLogService } from '../audit-log/audit-log.service'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
@@ -887,7 +888,7 @@ export class OrdersService {
     }
 
     if (summary) {
-      return this.prisma.order.findMany({
+      const orders = await this.prisma.order.findMany({
         where,
         select: {
           id: true,
@@ -897,6 +898,7 @@ export class OrdersService {
           scheduledFor: true,
           erpDav: true,
           total: true,
+          delivery: true,
           paymentMethod: true,
           paymentStatus: true,
           notes: true,
@@ -908,6 +910,7 @@ export class OrdersService {
         orderBy: { createdAt: 'desc' },
         take: limit,
       })
+      return this.withTimesAndReceipt(orders)
     }
 
     return this.prisma.order.findMany({
@@ -928,7 +931,45 @@ export class OrdersService {
       orderBy: { createdAt: 'asc' },
     })
 
-    return { ...order, events }
+    const byStaff = [...new Set(events.filter((e) => e.actorType !== 'CUSTOMER' && e.actorId).map((e) => e.actorId as string))]
+    const [staff, customerOrders] = await Promise.all([
+      byStaff.length ? this.prisma.admin.findMany({ where: { id: { in: byStaff } }, select: { id: true, name: true } }) : [],
+      // Quantos pedidos validos o cliente ja tinha feito ate este (contando ele).
+      this.prisma.order.count({
+        where: { ...tenantStoreWhere(context), customerId: order.customerId, createdAt: { lte: order.createdAt }, status: { notIn: ['CANCELLED', 'REFUNDED'] } },
+      }),
+    ])
+    const names = new Map<string, string | null>(staff.map((s): [string, string | null] => [s.id, s.name]))
+    return {
+      ...order,
+      events: events.map((e) => ({ ...e, actorName: (e.actorId && names.get(e.actorId)) || null })),
+      times: orderMilestones(events),
+      receipt: receiptCheck(order.items, events, Number(order.discount || 0)),
+      customerOrderNumber: customerOrders,
+    }
+  }
+
+  /** Quando cada etapa aconteceu e o valor do cupom, para a lista de pedidos do admin. */
+  private async withTimesAndReceipt<T extends { id: string }>(orders: T[]) {
+    if (orders.length === 0) return []
+    const ids = orders.map((o) => o.id)
+    const [events, receipts] = await Promise.all([
+      this.prisma.orderEvent.findMany({
+        where: { orderId: { in: ids }, type: { in: Object.keys(MILESTONE_EVENTS) } },
+        orderBy: { createdAt: 'asc' },
+        select: { orderId: true, type: true, createdAt: true },
+      }),
+      // So o numero: o evento guarda o cupom inteiro e a lista recarrega a cada minuto.
+      this.prisma.$queryRaw<Array<{ orderId: string; value: number | null }>>`
+        SELECT DISTINCT ON ("orderId") "orderId", (payload->'pagamento'->>'valorCupom')::float AS value
+        FROM order_events
+        WHERE "orderId" IN (${Prisma.join(ids)}) AND type IN ('order.invoice_reconciled', 'order.invoice_diverged')
+        ORDER BY "orderId", "createdAt" DESC`,
+    ])
+    const byOrder = new Map<string, typeof events>()
+    for (const e of events) byOrder.set(e.orderId, [...(byOrder.get(e.orderId) || []), e])
+    const receiptByOrder = new Map(receipts.map((r) => [r.orderId, r.value]))
+    return orders.map((o) => ({ ...o, times: orderMilestones(byOrder.get(o.id) || []), receiptTotal: receiptByOrder.get(o.id) ?? null }))
   }
 
   async addOrderEvent(

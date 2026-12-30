@@ -1,0 +1,52 @@
+import { itemSeparado, reconcileInvoicedItems, Reconciliacao } from '../../common/order-reconciliation'
+
+// O que a tela do pedido no admin mostra a partir dos eventos ja gravados
+// (30/12/2026): quando cada etapa aconteceu e se o cupom bate com a separacao.
+
+type Evento = { type: string; createdAt: Date; payload?: unknown }
+
+/** Evento que marca cada etapa. O envio ao caixa vale o ultimo: a separacao pode ser reaberta. */
+export const MILESTONE_EVENTS = {
+  'order.picking_started': 'pickingStartedAt',
+  'order.sent_to_cashier': 'sentToCashierAt',
+  'order.invoiced': 'invoicedAt',
+  'order.out_for_delivery': 'outForDeliveryAt',
+  'order.delivered': 'deliveredAt',
+  'order.completed': 'completedAt',
+} as const
+type MilestoneKey = (typeof MILESTONE_EVENTS)[keyof typeof MILESTONE_EVENTS]
+export type OrderMilestones = Partial<Record<MilestoneKey, Date>>
+
+const KEEP_FIRST: MilestoneKey[] = ['pickingStartedAt', 'invoicedAt']
+
+/** `events` em ordem de criacao. */
+export function orderMilestones(events: Evento[]): OrderMilestones {
+  const out: OrderMilestones = {}
+  for (const e of events) {
+    const key = MILESTONE_EVENTS[e.type as keyof typeof MILESTONE_EVENTS]
+    if (!key || (out[key] && KEEP_FIRST.includes(key))) continue
+    out[key] = e.createdAt
+  }
+  return out
+}
+
+type Pagamento = { valorCupom?: number | null; valorTroco?: number | null; numeroCupom?: number | null; caixaPDV?: number | null; chaveNFCe?: string | null; meios?: Array<{ descricao: string; valor: number; troco: number }> }
+type LinhaGravada = { situacao?: string; erpProductId?: number | null; ean?: string | null; nome?: string; qtdFaturada?: number | null; valorFaturado?: number }
+
+export type ReceiptCheck = Reconciliacao & { checkedAt: Date; pagamento: Pagamento | null }
+
+/**
+ * Cupom contra o pedido de AGORA. Refaz a conta com as linhas do cupom gravadas
+ * no evento, em vez de repetir o resultado da epoca: os pedidos conferidos ate
+ * 30/12/2026 tinham sido comparados com o pedido do site.
+ */
+export function receiptCheck(items: Parameters<typeof itemSeparado>[0][], events: Evento[], desconto = 0): ReceiptCheck | null {
+  const last = events.filter((e) => e.type === 'order.invoice_reconciled' || e.type === 'order.invoice_diverged').at(-1)
+  if (!last) return null
+  const payload = (last.payload || {}) as { itens?: LinhaGravada[]; pagamento?: Pagamento | null }
+  if (!Array.isArray(payload.itens)) return null
+  const linhas = payload.itens
+    .filter((i) => Number(i.qtdFaturada) > 0 || i.situacao === 'CANCELADO_NO_CAIXA')
+    .map((i) => ({ cdProduto: i.erpProductId, ean: i.ean, descricao: i.nome, qtdFaturada: Number(i.qtdFaturada), vlTotal: Number(i.valorFaturado) || 0, canceladoNoCaixa: i.situacao === 'CANCELADO_NO_CAIXA' }))
+  return { ...reconcileInvoicedItems(items.map(itemSeparado), linhas, { valorCupom: payload.pagamento?.valorCupom, desconto }), checkedAt: last.createdAt, pagamento: payload.pagamento ?? null }
+}

@@ -1232,6 +1232,12 @@ As fichas vieram de duas pesquisas juntas, a nossa e a do agente SOL, com a regr
 
 O PDV grava o cabeçalho do cupom antes dos itens. A conferência que roda no faturamento lia o cupom vazio e gravava "nenhum item saiu no cupom" de vez (102121 e 102122, em 30/09). Agora, cupom sem item registrado não grava nada, e o `PdvPaymentScheduler` tenta de novo em 15 minutos.
 
+## Conferência do cupom: contra o separado, e o total do cupom manda (30/12/2026)
+
+`reconcileInvoicedItems` (`common/order-reconciliation.ts`) compara o cupom com o que o separador entregou (`itemSeparado`: quantidade e valor finais; em falta, trocado e cancelado valem zero), não com o pedido do site. Antes, 104 de 155 cupons saíam como diferentes; pela regra nova são 25. O valor da linha só serve de prova quando a soma das linhas fecha com `valorCupom`: até 01/10 a AntenorApi mandava o valor do kg no lugar do total da linha. O admin refaz a conta a cada leitura (`receiptCheck`, `orders/order-insights.ts`) com as linhas guardadas no evento, então evento antigo (`totalPedido`, `qtdPedida`) não vale como veredito. O frete não entra no cupom. Item separado que o operador cancelou no PDV sai como `CANCELADO_NO_CAIXA` (102258: a cliente desistiu do ovo), e não como "não saiu no cupom".
+
+Tempo do pedido (`admin/src/utils/orderTimes.ts`): a hora do cupom vem do PDV e é confiável; "entregue" e "concluído" são cliques da equipe, muitas vezes no dia seguinte. Clique mais de 3 h depois do cupom não vira "levou 24 h".
+
 ## Página do produto (revisão de 07/10/2026)
 
 Primeira página da revisão do storefront. Regras que valem além dela:

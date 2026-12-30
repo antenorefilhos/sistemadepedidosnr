@@ -2,9 +2,12 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNo
 import { createPortal } from 'react-dom'
 import { AlertCircle, Check, ChevronRight, Copy, ExternalLink, ImageOff, MessageCircle, Pencil, Printer, RefreshCw, Search } from 'lucide-react'
 import { escapeHtml } from '@/lib/utils'
+import { OrderHistory } from '../../components/OrderHistory'
+import { OrderReceipt, OrderStages } from '../../components/OrderPanels'
 import { WorkspaceDialog } from '../../components/WorkspaceDialog'
-import { adjustmentBreakdown, adjustmentSentence, itemChange, signedBrl, type ChangeKind } from '../../utils/orderAdjustment'
-import { fraudAPI, getApiErrorMessage, ordersAPI, resolveApiUrl, type AdminOrder, type AdminOrderSummary } from '../../services/api'
+import { adjustmentBreakdown, isWeighed, itemChange, signedBrl, type ChangeKind } from '../../utils/orderAdjustment'
+import { duration, medianReady, timeSummary } from '../../utils/orderTimes'
+import { fraudAPI, getApiErrorMessage, ordersAPI, resolveApiUrl, type AdminOrder, type AdminOrderItem, type AdminOrderSummary } from '../../services/api'
 
 // Sob demanda: Produtos ja importa o OrderDetail daqui.
 const ProductEditor = lazy(() => import('./ProductsSection').then((m) => ({ default: m.ProductEditor })))
@@ -46,97 +49,6 @@ const LATE_AFTER: Record<string, number> = {
   READY_FOR_PICKUP: 120, READY_FOR_DELIVERY: 60, OUT_FOR_DELIVERY: 120, FAILED_SYNC: 0,
 }
 
-const EVENT_LABEL: Record<string, string> = {
-  'order.created': 'Pedido criado',
-  'order.updated': 'Pedido atualizado',
-  'order.confirmed': 'Pedido confirmado',
-  'order.cancelled': 'Pedido cancelado',
-  'order.completed': 'Pedido concluído',
-  'order.partially_cancelled': 'Parcialmente cancelado',
-  'order.refunded': 'Pedido estornado',
-  'order.status_changed': 'Status atualizado',
-  'order.status_updated': 'Status atualizado',
-  'order.recalculated': 'Valores recalculados',
-  'order.payment_pending': 'Aguardando pagamento',
-  'order.payment_updated': 'Pagamento atualizado',
-  'order.sent_to_cashier': 'Enviado ao caixa',
-  'order.picking_task_created': 'Separação criada',
-  'order.picking_assigned': 'Separador atribuído',
-  'order.picking_arrival_sent': 'Equipe avisada na abertura da loja',
-  'order.picking_reminder_sent': 'Lembrete de separação enviado à equipe',
-  'order.picking_started': 'Separação iniciada',
-  'order.picking_pending': 'Aguardando separação',
-  'order.picking_completed': 'Separação concluída',
-  'order.picking_finished': 'Separação concluída',
-  'order.conference_pending': 'Aguardando conferência',
-  'order.conference_completed': 'Conferência concluída',
-  'order.picking_conferenced': 'Conferência registrada',
-  'order.packed': 'Pedido embalado',
-  'order.packing_completed': 'Embalagem concluída',
-  'order.item_picked': 'Item separado',
-  'order.item_cancelled': 'Item cancelado',
-  'order.item_missing': 'Item em falta',
-  'order.item_substituted': 'Item substituído',
-  'order.item_added_by_picker': 'Item incluído pelo separador',
-  'order.item_reset_by_picker': 'Item reaberto pelo separador',
-  'order.added_item_removed': 'Item incluído removido',
-  'order.substitution_accepted': 'Cliente aceitou a troca',
-  'order.substitution_suggested': 'Trocas enviadas ao cliente (WhatsApp)',
-  'order.substitution_rejected': 'Cliente recusou a troca',
-  'order.substitution_expired': 'Troca sem resposta: seguiu sem',
-  'order.waiting_customer_substitution': 'Aguardando cliente aprovar troca',
-  'order.ready_for_pickup': 'Pronto para retirada',
-  'order.ready_for_delivery': 'Pronto para entrega',
-  'order.out_for_delivery': 'Saiu para entrega',
-  'order.delivered': 'Entregue',
-  'order.delivery_failed': 'Falha na entrega',
-  'order.failed_sync': 'Falha ao enviar ao ERP',
-  'order.invoiced': 'Faturado no caixa',
-  'order.invoice_reconciled': 'Cupom confere com o pedido',
-  'order.invoice_diverged': 'Cupom diferente do pedido',
-  'order.cancelled_in_erp': 'Cancelado no caixa',
-  'order.status_restored': 'Etapa corrigida',
-  'order.taken_by_driver': 'Entregador pegou o pedido',
-  'order.delivery_retry': 'Nova tentativa de entrega',
-}
-
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
-
-// Linha de detalhe de cada registro, a partir do que o proprio evento gravou.
-function eventDetail(ev: { type: string; payload?: unknown }): string | null {
-  const p = (ev.payload || {}) as Record<string, unknown>
-  if (typeof p.reason === 'string' && p.reason) return p.reason
-  if (ev.type === 'order.invoiced') {
-    // hrRegistro vem do PDV em hora local, gravada com "Z": le o texto, nao converte.
-    const hr = typeof p.hrRegistro === 'string' ? p.hrRegistro : ''
-    const quando = hr.length >= 16 ? `registrado em ${hr.slice(8, 10)}/${hr.slice(5, 7)} às ${hr.slice(11, 16)}` : ''
-    return [p.nrCupom ? `Cupom ${p.nrCupom}` : '', quando].filter(Boolean).join(' · ') || null
-  }
-  if (ev.type === 'order.invoice_diverged') {
-    const itens = Array.isArray(p.itens) ? (p.itens as Array<{ situacao?: string }>) : []
-    const conta = (sit: string) => itens.filter((i) => i.situacao === sit).length
-    const partes = [
-      conta('NAO_FATURADO') ? `${plural(conta('NAO_FATURADO'), 'item não saiu', 'itens não saíram')} no cupom` : '',
-      conta('QUANTIDADE_DIVERGENTE') ? `${plural(conta('QUANTIDADE_DIVERGENTE'), 'item', 'itens')} com quantidade diferente` : '',
-      conta('ADICIONADO_NO_CAIXA') ? `${plural(conta('ADICIONADO_NO_CAIXA'), 'item incluído', 'itens incluídos')} no caixa` : '',
-    ]
-    const pedido = Number(p.totalPedido)
-    const cupom = Number(p.totalFaturado)
-    if (Number.isFinite(pedido) && Number.isFinite(cupom) && Math.abs(pedido - cupom) >= 0.01) partes.push(`cupom ${brl(cupom)}, pedido ${brl(pedido)}`)
-    return partes.filter(Boolean).join(' · ') || null
-  }
-  if (ev.type === 'order.cancelled_in_erp' && typeof p.motivo === 'string') return p.motivo
-  if (ev.type === 'order.substitution_suggested' && Array.isArray(p.suggestions)) {
-    const nomes = (p.suggestions as Array<{ productName?: string }>).map((s) => s.productName).filter(Boolean)
-    const total = Number(p.totalWith)
-    return [nomes.join(', '), Number.isFinite(total) ? `com as trocas ${brl(total)}` : ''].filter(Boolean).join(' · ') || null
-  }
-  if (ev.type === 'order.substitution_accepted' && typeof p.substituteProductName === 'string') {
-    return `${p.sourceProductName || 'item'} → ${p.substituteProductName}`
-  }
-  return null
-}
-
 // Notas automaticas do app de separacao. A quantidade corrigida ja aparece na
 // linha do item (pedido x separado); as antigas vinham sem acento e com ponto.
 // Desde 08/10/2026 a forma de separar e o item incluido tem campo proprio.
@@ -155,12 +67,18 @@ const PICK_METHOD: Record<string, string> = {
   BARCODE: 'código lido',
 }
 
-const CHANGE_NOTE: Partial<Record<ChangeKind, string>> = {
-  missing: 'em falta',
-  weight: 'peso',
-  quantity: 'quantidade',
-  added: 'incluído',
-  substitution: 'troca',
+/** O que saiu do combinado primeiro; depois o que falta separar e o que foi separado. */
+function groupItems(items: AdminOrderItem[]) {
+  const groups = [
+    { label: 'Em falta', warn: true, items: [] as AdminOrderItem[] },
+    { label: 'Trocas', warn: false, items: [] as AdminOrderItem[] },
+    { label: 'Incluídos depois do pedido', warn: false, items: [] as AdminOrderItem[] },
+    { label: 'A separar', warn: false, items: [] as AdminOrderItem[] },
+    { label: 'Separados', warn: false, items: [] as AdminOrderItem[] },
+  ]
+  const index: Record<ChangeKind, number> = { missing: 0, substitution: 1, added: 2, pending: 3, same: 4, weight: 4, quantity: 4 }
+  for (const item of items) groups[index[itemChange(item, items).kind]].items.push(item)
+  return groups.filter((g) => g.items.length)
 }
 
 function ItemPhoto({ ean, version }: { ean?: string | null; version?: number }) {
@@ -174,10 +92,6 @@ function ItemPhoto({ ean, version }: { ean?: string | null; version?: number }) 
       )}
     </span>
   )
-}
-const ACTOR_LABEL: Record<string, string> = { SYSTEM: 'sistema', ADMIN: 'admin', PICKER: 'separador', DRIVER: 'entregador', CUSTOMER: 'cliente' }
-const ITEM_STATUS: Record<string, string> = {
-  PENDING: 'Aguardando', ACTIVE: 'Reaberto', PICKED: 'Separado', MISSING: 'Em falta', SUBSTITUTED: 'Substituído', CANCELLED: 'Cancelado',
 }
 const PAYMENT_METHOD: Record<string, string> = { CASH: 'Dinheiro', PIX: 'PIX', CARD: 'Cartão na entrega', CREDIT_CARD: 'Crédito', DEBIT_CARD: 'Débito', VOUCHER: 'Vale-alimentação' }
 const PAYMENT_STATUS: Record<string, string> = { UNPAID: 'Não pago', PENDING: 'Pendente', PAID: 'Pago', FAILED: 'Falhou', REFUNDED: 'Estornado' }
@@ -209,12 +123,6 @@ const qty = (v?: number | string | null) => {
   return n === undefined || Number.isNaN(n) ? '—' : n.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 }
 const minutesSince = (iso?: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)) : 0)
-function duration(min: number) {
-  if (min < 60) return `${min} min`
-  if (min < 1440) return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`
-  const d = Math.floor(min / 1440)
-  return `${d} ${d === 1 ? 'dia' : 'dias'}`
-}
 function whenLabel(o: { createdAt: string; scheduledFor?: string | null }) {
   if (o.scheduledFor && new Date(o.scheduledFor).getTime() > Date.now()) {
     const d = new Date(o.scheduledFor)
@@ -231,6 +139,26 @@ function isLate(o: AdminOrderSummary) {
   const limit = LATE_AFTER[o.status]
   return limit !== undefined && minutesSince(o.updatedAt) >= limit
 }
+const shortDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+/** Quanto o caixa cobrou a mais ou a menos que o pedido (o frete nao entra no cupom). */
+function receiptDiff(o: AdminOrderSummary) {
+  if (o.receiptTotal == null) return 0
+  const diff = Math.round((o.receiptTotal + Number(o.delivery || 0) - o.total) * 100) / 100
+  return Math.abs(diff) > 0.1 ? diff : 0
+}
+
+/** Cor da etapa: andando, atrasado, pronto ou cancelado. */
+function StatusPill({ status, late }: { status: string; late?: boolean }) {
+  const tone = CANCELLED.includes(status)
+    ? 'bg-gray-100 text-gray-600'
+    : late || status === 'FAILED_SYNC'
+      ? 'bg-amber-50 text-amber-900'
+      : DONE.includes(status)
+        ? 'bg-emerald-50 text-emerald-800'
+        : 'bg-blue-50 text-blue-800'
+  return <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-medium ${tone}`}>{STATUS_LABEL[status] || status}</span>
+}
+
 function changeFor(notes?: string | null) {
   const m = String(notes || '').match(/Troco\s+para:\s*([0-9]+(?:[.,][0-9]{1,2})?)/i)
   return m ? Number(m[1].replace('.', '').replace(',', '.')) : null
@@ -404,6 +332,7 @@ export default function OrdersSection({ openOrderId, onOpenOrderConsumed }: { op
             <option value="PIX">PIX</option>
             <option value="CARD">Cartão na entrega</option>
             <option value="CASH">Dinheiro</option>
+            <option value="VOUCHER">Vale-alimentação</option>
           </select>
           <button type="button" onClick={load} aria-label="Atualizar lista" className="rounded-xl border border-black/[0.06] bg-white p-2.5 text-gray-500 hover:text-gray-900">
             <RefreshCw size={16} />
@@ -418,6 +347,12 @@ export default function OrdersSection({ openOrderId, onOpenOrderConsumed }: { op
         </p>
       )}
 
+      {tab === 'done' && medianReady(rows) !== null && (
+        <p className="px-1 text-sm text-gray-600">
+          Metade destes pedidos passou no caixa em até <span className="font-medium text-gray-900">{duration(medianReady(rows)!)}</span>.
+        </p>
+      )}
+
       {loading ? (
         <div className="h-48 animate-pulse rounded-2xl bg-white/70" />
       ) : rows.length === 0 ? (
@@ -426,33 +361,33 @@ export default function OrdersSection({ openOrderId, onOpenOrderConsumed }: { op
         <ul className="divide-y divide-black/[0.05] overflow-hidden rounded-2xl border border-black/[0.06] bg-white">
           {rows.map((o) => {
             const late = isLate(o)
+            const spent = DONE.includes(o.status) ? timeSummary(o) : null
+            const diff = receiptDiff(o)
             const troco = changeFor(o.notes)
             const where = o.fulfillmentType === 'PICKUP' ? 'Retirada' : o.addressSnapshot?.neighborhood || 'Entrega'
             return (
               <li key={o.id}>
-                <button type="button" onClick={() => setSelectedId(o.id)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-gray-50 md:grid-cols-[150px_1fr_150px_120px_120px_20px]">
-                  {/* codigo + DAV */}
+                <button type="button" onClick={() => setSelectedId(o.id)} className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5 px-4 py-3 text-left transition-colors hover:bg-gray-50 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.1fr)_150px_20px] md:items-center">
                   <span className="min-w-0">
-                    <span className="block font-mono text-xs text-gray-500">#{code(o.id)}</span>
-                    <span className="block text-sm tabular-nums text-gray-900">{o.erpDav ? `DAV ${o.erpDav}` : <span className="text-amber-700">sem DAV</span>}</span>
-                  </span>
-                  {/* cliente + etapa (no celular, fica ao lado do valor) */}
-                  <span className="order-3 col-span-2 min-w-0 md:order-none md:col-span-1">
-                    <span className="block truncate text-sm text-gray-900">{o.customer?.name || '—'}</span>
-                    <span className="flex items-center gap-1.5 text-xs text-gray-500">
-                      {late && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-label="atrasado" />}
-                      {STATUS_LABEL[o.status] || o.status}
+                    <span className="block truncate text-sm font-medium text-gray-900">{o.customer?.name || '—'}</span>
+                    <span className="block truncate text-xs tabular-nums text-gray-500">
+                      {o.erpDav ? `DAV ${o.erpDav}` : <span className="text-amber-700">sem DAV</span>} · {o._count?.items ?? 0} {o._count?.items === 1 ? 'item' : 'itens'} · {where}
                     </span>
                   </span>
-                  <span className="order-4 col-span-2 text-xs text-gray-500 md:order-none md:col-span-1">
-                    {whenLabel(o)}
-                    <span className="block truncate">{where}</span>
+                  <span className="order-3 md:order-none">
+                    <StatusPill status={o.status} late={late} />
+                    {late && <span className="mt-0.5 block text-xs text-amber-800">parado há {duration(minutesSince(o.updatedAt))}</span>}
                   </span>
-                  <span className="text-right text-sm tabular-nums text-gray-900 md:text-left">
+                  <span className="order-4 text-right text-xs text-gray-500 md:order-none md:text-left">
+                    <span className="block tabular-nums">{isScheduledAhead(o) ? whenLabel(o) : shortDate(o.createdAt)}</span>
+                    {spent ? <span className="block text-gray-700">{spent.main}</span> : !CANCELLED.includes(o.status) && !isScheduledAhead(o) && <span className="block">{whenLabel(o)}</span>}
+                  </span>
+                  <span className="text-right text-sm tabular-nums text-gray-900">
                     {brl(o.total)}
-                    <span className="block text-xs text-gray-500">{PAYMENT_METHOD[String(o.paymentMethod || '').toUpperCase()] || '—'}{troco != null ? ` · troco ${brl(troco)}` : ''}</span>
+                    <span className="block text-xs text-gray-500">{PAYMENT_METHOD[String(o.paymentMethod || '').toUpperCase()] || '—'}</span>
+                    {troco != null && <span className="block text-xs text-gray-500">troco para {brl(troco)}</span>}
+                    {diff !== 0 && <span className="block text-xs text-amber-800">cupom {signedBrl(diff)}</span>}
                   </span>
-                  <span className="hidden text-xs text-gray-500 md:block">{o._count?.items ?? 0} itens</span>
                   <ChevronRight size={16} className="hidden text-gray-300 group-hover:text-gray-500 md:block" />
                 </button>
               </li>
@@ -481,6 +416,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
   const [cancelReason, setCancelReason] = useState('')
   const [fixStatus, setFixStatus] = useState('')
   const [productOpen, setProductOpen] = useState<string | null>(null)
+  const [allItems, setAllItems] = useState(false)
   // Muda ao fechar o cadastro: a foto trocada ali aparece no pedido na hora.
   const [photoVersion, setPhotoVersion] = useState(0)
   const closeProduct = () => {
@@ -527,8 +463,11 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
       : status === 'READY_FOR_PICKUP' || status === 'DELIVERED'
         ? { label: 'Concluir pedido', status: 'COMPLETED' }
         : null
+  // Compra grande: o que ja foi separado sem novidade fica recolhido, para os valores nao irem parar no fim.
+  const shown = (group: { label: string; items: AdminOrderItem[] }) => (allItems || group.label !== 'Separados' || group.items.length <= 10 ? group.items : group.items.slice(0, 6))
   const troco = order ? changeFor(order.notes) : null
   const adjustment = order ? adjustmentBreakdown(order) : null
+  const groups = order ? groupItems(order.items || []) : []
   const addr = order?.addressSnapshot
   const mapsUrl = addr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([addr.street, addr.number, addr.neighborhood, addr.city].filter(Boolean).join(', '))}` : ''
   const wa = order ? whatsappUrl(order.customer?.whatsapp, whatsappText(order)) : ''
@@ -567,8 +506,11 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                       <span className="text-lg text-amber-700">Sem DAV — não dá para puxar no caixa</span>
                     )}
                   </div>
-                  <p className="mt-1 text-sm text-gray-600">
-                    {STATUS_LABEL[order.status] || order.status} · {whenLabel(order)} · {order.fulfillmentType === 'PICKUP' ? 'Retirada' : `Entrega${addr?.neighborhood ? ` · ${addr.neighborhood}` : ''}`}
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
+                    <StatusPill status={order.status} />
+                    <span className="font-medium text-gray-900">{order.customer?.name || 'Cliente'}</span>
+                    <span>{order.fulfillmentType === 'PICKUP' ? 'Retirada na loja' : `Entrega${addr?.neighborhood ? ` · ${addr.neighborhood}` : ''}`}</span>
+                    {isScheduledAhead(order) && <span>{whenLabel(order)}</span>}
                   </p>
                 </>
               )}
@@ -610,7 +552,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
 
           {order && (
             <>
-              {(order.riskLevel === 'HIGH' || order.riskLevel === 'MEDIUM') && !order.riskReviewedAt && !CANCELLED.includes(order.status) && (
+              {(order.riskLevel === 'HIGH' || order.riskLevel === 'MEDIUM') && !order.riskReviewedAt && !CANCELLED.includes(order.status) && !DONE.includes(order.status) && (
                 <div role="alert" className={`flex flex-col gap-2 rounded-xl border p-3 text-sm sm:flex-row sm:items-center ${order.riskLevel === 'HIGH' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
                   <span className="min-w-0 flex-1">
                     <strong>{order.riskLevel === 'HIGH' ? 'Risco alto: ligue para o cliente antes de separar.' : 'Pedido com sinal de atenção.'}</strong>
@@ -629,98 +571,128 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                 <p className="rounded-xl border border-black/[0.06] bg-white p-3 text-sm text-gray-700"><span className="text-gray-500">Motivo do cancelamento:</span> {order.cancellationReason}</p>
               )}
 
+              <div className="space-y-3 lg:space-y-4">
+              <OrderStages order={order} />
+
               <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-4">
-              <div className="space-y-3">
-              <Block title="Itens" aside={<span className="text-xs text-gray-400">{order.items?.length || 0}</span>}>
-                <ul className="divide-y divide-black/[0.05]">
-                  {order.items?.map((item) => {
-                    const final = num(item.finalSubtotal)
-                    const change = itemChange(item, order.items || [])
-                    const method = item.pickMethod ? PICK_METHOD[item.pickMethod] || item.pickMethod : null
-                    // Codigo lido diferente do EAN do cadastro: etiqueta da balanca ou EAN secundario.
-                    const readCode = item.pickedBarcode && item.pickedBarcode !== item.product?.ean ? item.pickedBarcode : null
-                    const added = item.addedByPicker || /Incluido durante separacao/.test(item.pickerNotes || '')
-                    const replaced = order.items?.find((other) => other.substitutedByItemId === item.id)
-                    return (
-                      <li key={item.id} className="flex items-start gap-3 py-2.5">
-                        <button type="button" onClick={() => setProductOpen(item.productId)} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-lg hover:opacity-80">
-                          <ItemPhoto key={photoVersion} ean={item.product?.ean} version={photoVersion} />
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => setProductOpen(item.productId)}
-                            title="Abrir o cadastro do produto"
-                            className="group/product text-left text-sm text-gray-900 underline-offset-2 hover:underline"
-                          >
-                            {item.product?.name || item.productId}
-                            <Pencil size={12} aria-hidden="true" className="ml-1.5 inline-block align-baseline text-gray-400 group-hover/product:text-gray-700" />
+              <Block title="Itens" aside={<span className="text-xs text-gray-500">{order.items?.length || 0} no total</span>}>
+                {groups.map((group) => (
+                  <div key={group.label} className="mt-4 first:mt-0">
+                    {(groups.length > 1 || group.warn) && (
+                      <h4 className={`mb-1 text-sm font-medium ${group.warn ? 'text-rose-700' : 'text-gray-900'}`}>
+                        {group.label} <span className="font-normal text-gray-500">({group.items.length})</span>
+                      </h4>
+                    )}
+                    <ul className="divide-y divide-black/[0.05]">
+                    {shown(group).map((item) => {
+                      const final = num(item.finalSubtotal)
+                      const change = itemChange(item, order.items || [])
+                      const method = item.pickMethod ? PICK_METHOD[item.pickMethod] || item.pickMethod : null
+                      // Codigo lido diferente do EAN do cadastro: etiqueta da balanca ou EAN secundario.
+                      const readCode = item.pickedBarcode && item.pickedBarcode !== item.product?.ean ? item.pickedBarcode : null
+                      const added = item.addedByPicker || /Incluido durante separacao/.test(item.pickerNotes || '')
+                      const replaced = order.items?.find((other) => other.substitutedByItemId === item.id)
+                      const atCashier = item.id.startsWith('ajuste-')
+                      const unit = isWeighed(item.product) ? ' kg' : ''
+                      const asked = qty(item.requestedQuantity ?? item.quantity)
+                      const got = item.fulfilledQuantity != null ? qty(item.fulfilledQuantity) : null
+                      const cut = change.kind === 'missing' || item.status === 'SUBSTITUTED'
+                      const open = change.kind === 'pending'
+                      return (
+                        <li key={item.id} className="flex items-start gap-3 py-2.5">
+                          <button type="button" onClick={() => setProductOpen(item.productId)} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-lg hover:opacity-80">
+                            <ItemPhoto key={photoVersion} ean={item.product?.ean} version={photoVersion} />
                           </button>
-                          {(added || replaced) && (
-                            <span className="mt-0.5 inline-flex rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-800">
-                              {replaced ? `Troca de ${replaced.product?.name || 'outro item'}` : 'Incluído pelo separador · não estava no pedido'}
-                            </span>
-                          )}
-                          <p className="mt-0.5 text-xs text-gray-500">
-                            {added ? `Incluído ${qty(item.fulfilledQuantity ?? item.quantity)}` : `Pedido ${qty(item.requestedQuantity ?? item.quantity)}`}
-                            {!added && item.fulfilledQuantity != null && ` · separado ${qty(item.fulfilledQuantity)}`}
-                            {' · '}{ITEM_STATUS[item.status || 'PENDING'] || item.status}
-                            {!added && <>{' · '}<span className={item.substitutionPolicy === 'DENY' ? 'text-gray-700' : ''}>{item.substitutionPolicy === 'DENY' ? 'cliente não quer troca' : 'aceita troca'}</span></>}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-gray-400">
-                            {item.product?.ean && <span className="font-mono">EAN {item.product.ean}</span>}
-                            {method && <span className="text-gray-500">{item.product?.ean ? ' · ' : ''}{method}</span>}
-                            {readCode && <span className="font-mono"> · lido {readCode}</span>}
-                          </p>
-                          {item.cutReason && <p className="mt-0.5 text-xs text-rose-700">{item.cutReason}</p>}
-                          {pickerNote(item.pickerNotes) && <p className="mt-0.5 text-xs text-gray-500">{pickerNote(item.pickerNotes)}</p>}
-                        </div>
-                        <span className="shrink-0 text-right text-sm tabular-nums text-gray-900">
-                          {brl(final ?? item.subtotal)}
-                          {!added && final !== undefined && Math.abs(final - item.subtotal) > 0.009 && <span className="block text-xs text-gray-400 line-through">{brl(item.subtotal)}</span>}
-                          {Math.abs(change.diff) >= 0.01 && CHANGE_NOTE[change.kind] && (
-                            <span className={`block text-xs ${change.diff < 0 ? 'text-rose-700' : 'text-gray-500'}`}>{signedBrl(change.diff)} · {CHANGE_NOTE[change.kind]}</span>
-                          )}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-                <dl className="mt-3 space-y-1 border-t border-black/[0.05] pt-3 text-sm">
-                  <div className="flex justify-between text-gray-600"><dt>Subtotal</dt><dd className="tabular-nums">{brl(order.subtotal)}</dd></div>
-                  {order.discount > 0 && <div className="flex justify-between text-gray-600"><dt>Desconto</dt><dd className="tabular-nums">−{brl(order.discount)}</dd></div>}
-                  <div className="flex justify-between text-gray-600"><dt>Frete</dt><dd className="tabular-nums">{order.delivery > 0 ? brl(order.delivery) : 'grátis'}</dd></div>
-                  {order.delivery <= 0 && order.fulfillmentType !== 'PICKUP' && freeShippingNote(order.deliverySnapshot) && (
-                    <p className="text-xs text-emerald-700">{freeShippingNote(order.deliverySnapshot)}</p>
-                  )}
-                  {adjustment && Math.abs(adjustment.diff) >= 0.01 ? (
-                    <>
-                      {/* Ajuste explicado (08/10/2026): de onde vem a diferenca, nao so o percentual. */}
-                      <div className="flex justify-between border-t border-black/[0.05] pt-2 text-gray-600"><dt>Aprovado pelo cliente</dt><dd className="tabular-nums">{brl(adjustment.approved)}</dd></div>
-                      {adjustment.lines.map((line) => (
-                        <div key={line.key} className="flex justify-between text-gray-600">
-                          <dt>{line.label}{line.count > 0 && <span className="text-gray-400"> ({line.count})</span>}</dt>
-                          <dd className={`tabular-nums ${line.amount < 0 ? 'text-rose-700' : 'text-gray-900'}`}>{signedBrl(line.amount)}</dd>
-                        </div>
-                      ))}
-                      <div className="flex justify-between font-semibold text-gray-900"><dt>Total final</dt><dd className="tabular-nums">{brl(order.total)}</dd></div>
-                      <p className="text-xs text-gray-500">{adjustmentSentence(adjustment)}.</p>
-                    </>
-                  ) : (
-                    <div className="flex justify-between font-semibold text-gray-900"><dt>Total</dt><dd className="tabular-nums">{brl(order.total)}</dd></div>
-                  )}
-                </dl>
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => setProductOpen(item.productId)}
+                              title="Abrir o cadastro do produto"
+                              className="group/product text-left text-sm text-gray-900 underline-offset-2 hover:underline"
+                            >
+                              {item.product?.name || item.productId}
+                              <Pencil size={12} aria-hidden="true" className="ml-1.5 inline-block align-baseline text-gray-400 group-hover/product:text-gray-700" />
+                            </button>
+                            {(added || replaced) && (
+                              <span className="mt-0.5 flex w-fit rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-800">
+                                {replaced ? `No lugar de ${replaced.product?.name || 'outro item'}` : atCashier ? 'Incluído no caixa' : 'Incluído pelo separador'}
+                              </span>
+                            )}
+                            <p className="mt-0.5 text-xs tabular-nums text-gray-600">
+                              {cut || !got ? `Pedido: ${asked}${unit}` : `${got}${unit} × ${brl(num(item.finalUnitPrice) ?? item.unitPrice)}`}
+                              {!cut && !added && got && got !== asked && <span className="text-gray-500"> · pedido {asked}{unit}</span>}
+                              {!added && (open || cut) && <span className="text-gray-500"> · {item.substitutionPolicy === 'DENY' ? 'cliente não quer troca' : 'aceita troca'}</span>}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-gray-500">
+                              {item.product?.ean && <span className="font-mono">EAN {item.product.ean}</span>}
+                              {method && <span className="text-gray-500">{item.product?.ean ? ' · ' : ''}{method}</span>}
+                              {readCode && <span className="font-mono"> · lido {readCode}</span>}
+                            </p>
+                            {item.cutReason && item.cutReason !== 'Produto em falta' && <p className="mt-0.5 text-xs text-rose-700">{item.cutReason}</p>}
+                            {pickerNote(item.pickerNotes) && item.pickerNotes !== 'Produto em falta' && <p className="mt-0.5 text-xs text-gray-500">{pickerNote(item.pickerNotes)}</p>}
+                          </div>
+                          <span className="shrink-0 text-right text-sm tabular-nums text-gray-900">
+                            {!cut && brl(final ?? item.subtotal)}
+                            {!added && final !== undefined && Math.abs(final - item.subtotal) > 0.009 && <span className="block text-xs text-gray-500 line-through">{brl(item.subtotal)}</span>}
+                            {!cut && !added && Math.abs(change.diff) >= 0.01 && <span className="block text-xs text-gray-500">{signedBrl(change.diff)}</span>}
+                          </span>
+                        </li>
+                      )
+                    })}
+                    </ul>
+                    {shown(group).length < group.items.length && (
+                      <button type="button" onClick={() => setAllItems(true)} className="mt-2 w-full rounded-xl border border-black/[0.08] py-2.5 text-sm text-gray-800 hover:bg-gray-50">
+                        Mostrar os outros {group.items.length - shown(group).length} separados
+                      </button>
+                    )}
+                  </div>
+                ))}
               </Block>
-              </div>
 
               <div className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                <Block title="Cliente">
+                <Block title="Valores">
+                  <dl className="space-y-1.5 text-sm">
+                    {adjustment && Math.abs(adjustment.diff) >= 0.01 ? (
+                      <>
+                        {/* Ajuste explicado (08/10/2026): de onde vem a diferenca, nao so o percentual. */}
+                        <div className="flex justify-between gap-3 text-gray-600"><dt>Aprovado pelo cliente no site</dt><dd className="tabular-nums">{brl(adjustment.approved)}</dd></div>
+                        {adjustment.lines.map((line) => (
+                          <div key={line.key} className="flex justify-between gap-3 text-gray-600">
+                            <dt>{line.label}{line.count > 0 && ` (${line.count})`}</dt>
+                            <dd className={`tabular-nums ${line.amount < 0 ? 'text-rose-700' : 'text-gray-900'}`}>{signedBrl(line.amount)}</dd>
+                          </div>
+                        ))}
+                      </>
+                    ) : (
+                      <div className="flex justify-between gap-3 text-gray-600"><dt>Produtos</dt><dd className="tabular-nums">{brl(order.subtotal)}</dd></div>
+                    )}
+                    <div className="flex items-baseline justify-between gap-3 border-t border-black/[0.06] pt-2 text-gray-900">
+                      <dt className="font-medium">Total do pedido</dt>
+                      <dd className="text-lg font-semibold tabular-nums">{brl(order.total)}</dd>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      {order.fulfillmentType === 'PICKUP' ? 'Retirada, sem frete' : order.delivery > 0 ? `Inclui frete de ${brl(order.delivery)}` : freeShippingNote(order.deliverySnapshot) || 'Frete grátis'}
+                      {order.discount > 0 && ` · desconto de ${brl(order.discount)}`}
+                    </p>
+                  </dl>
+                  <OrderReceipt order={order} />
+                </Block>
+
+                <Block title="Pagamento">
+                  <p className="text-sm text-gray-900">{PAYMENT_METHOD[String(order.paymentMethod || '').toUpperCase()] || order.paymentMethod || '—'}</p>
+                  {troco != null && <p className="mt-0.5 text-sm text-gray-700">Troco para {brl(troco)}: levar <span className="font-medium tabular-nums">{brl(Math.max(0, troco - order.total))}</span></p>}
+                  {!!order.receipt?.pagamento?.meios?.length && (
+                    <p className="mt-0.5 text-xs text-gray-500">O caixa registrou {[...new Set(order.receipt.pagamento.meios.map((m) => m.descricao).filter(Boolean))].join(' e ')}</p>
+                  )}
+                </Block>
+
+                <Block title="Cliente" aside={order.customerOrderNumber ? <span className="text-xs text-gray-600">{order.customerOrderNumber === 1 ? 'primeiro pedido' : `${order.customerOrderNumber}º pedido`}</span> : undefined}>
                   <p className="text-sm text-gray-900">{order.customer?.name || '—'}</p>
                   {order.customer?.whatsapp && <p className="text-sm tabular-nums text-gray-600">{order.customer.whatsapp}</p>}
                   {order.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-gray-700"><span className="text-gray-500">Observações:</span> {order.notes}</p>}
                 </Block>
-                <Block title={order.fulfillmentType === 'PICKUP' ? 'Retirada' : 'Entrega'} aside={mapsUrl && order.fulfillmentType !== 'PICKUP' ? <a href={mapsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-900">mapa <ExternalLink size={12} /></a> : undefined}>
+
+                <Block title={order.fulfillmentType === 'PICKUP' ? 'Retirada' : 'Entrega'} aside={mapsUrl && order.fulfillmentType !== 'PICKUP' ? <a href={mapsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-gray-600 hover:text-gray-900">Abrir mapa <ExternalLink size={12} /></a> : undefined}>
                   {order.fulfillmentType === 'PICKUP' || !addr ? (
                     <p className="text-sm text-gray-700">Na loja</p>
                   ) : (
@@ -730,67 +702,42 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                       {addr.reference && <p className="text-gray-500">Ref.: {addr.reference}</p>}
                     </div>
                   )}
-                  {order.scheduledFor && <p className="mt-2 text-sm text-gray-700"><span className="text-gray-500">Agendado:</span> {new Date(order.scheduledFor).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>}
+                  {order.scheduledFor && <p className="mt-2 text-sm text-gray-700"><span className="text-gray-500">Agendado para</span> {shortDate(order.scheduledFor)}</p>}
                   {order.deliveryInstructions && <p className="mt-2 text-sm text-gray-700"><span className="text-gray-500">Instruções:</span> {order.deliveryInstructions}</p>}
                 </Block>
-              </div>
 
-              <Block title="Pagamento">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="text-xs text-gray-500">
-                    Forma
-                    <select
-                      value={String(order.paymentMethod || 'CASH').toUpperCase()}
-                      disabled={busy || terminal}
-                      onChange={(e) => run(() => ordersAPI.update(order.id, { paymentMethod: e.target.value }))}
-                      className="mt-1 h-10 w-full rounded-xl border border-black/[0.08] bg-white px-3 text-sm text-gray-900"
-                    >
-                      <option value="CASH">Dinheiro</option>
-                      <option value="PIX">PIX</option>
-                      <option value="CARD">Cartão na entrega</option>
-                    </select>
-                  </label>
-                  <label className="text-xs text-gray-500">
-                    Situação
-                    <select
-                      value={String(order.paymentStatus || 'UNPAID').toUpperCase()}
-                      disabled={busy || terminal}
-                      onChange={(e) => run(() => ordersAPI.update(order.id, { paymentStatus: e.target.value }))}
-                      className="mt-1 h-10 w-full rounded-xl border border-black/[0.08] bg-white px-3 text-sm text-gray-900"
-                    >
-                      {Object.entries(PAYMENT_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                    </select>
-                  </label>
-                </div>
-                {troco != null && <p className="mt-3 text-sm text-gray-700">Troco para <span className="tabular-nums">{brl(troco)}</span> · levar <span className="tabular-nums">{brl(Math.max(0, troco - order.total))}</span></p>}
-              </Block>
-
-              <Block title="Linha do tempo">
-                {(order.events || []).length === 0 ? (
-                  <p className="text-sm text-gray-400">Sem registros.</p>
-                ) : (
-                  <ol className="space-y-2.5">
-                    {(order.events || []).slice().reverse().map((ev) => {
-                      const detail = eventDetail(ev)
-                      return (
-                        <li key={ev.id} className="flex gap-3 text-sm">
-                          <span className="w-24 shrink-0 text-xs tabular-nums text-gray-400">{new Date(ev.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
-                          <span className="min-w-0 text-gray-800" title={EVENT_LABEL[ev.type] ? undefined : ev.type}>
-                            {EVENT_LABEL[ev.type] || 'Registro do sistema'}
-                            <span className="text-gray-400"> · {ACTOR_LABEL[ev.actorType] || ev.actorType}</span>
-                            {detail && <span className="block text-xs text-gray-500">{detail}</span>}
-                          </span>
-                        </li>
-                      )
-                    })}
-                  </ol>
-                )}
-              </Block>
+                <Block title="Histórico">
+                  <OrderHistory order={order} />
+                </Block>
 
               {!terminal && (
                 <details className="rounded-2xl border border-black/[0.06] bg-white p-4 text-sm">
-                  <summary className="cursor-pointer text-gray-500">Avançado: corrigir etapa manualmente</summary>
-                  <p className="mt-2 text-xs text-gray-500">Só para corrigir erro. A separação e a entrega atualizam a etapa sozinhas pelos apps, e o cliente é avisado da mudança.</p>
+                  <summary className="cursor-pointer text-gray-600">Corrigir pagamento ou etapa</summary>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="text-xs text-gray-500">
+                      Forma de pagamento
+                      <select
+                        value={String(order.paymentMethod || 'CASH').toUpperCase()}
+                        disabled={busy}
+                        onChange={(e) => run(() => ordersAPI.update(order.id, { paymentMethod: e.target.value }))}
+                        className="mt-1 h-10 w-full rounded-xl border border-black/[0.08] bg-white px-3 text-sm text-gray-900"
+                      >
+                        {['CASH', 'PIX', 'CARD', 'VOUCHER'].map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-xs text-gray-500">
+                      Situação do pagamento
+                      <select
+                        value={String(order.paymentStatus || 'UNPAID').toUpperCase()}
+                        disabled={busy}
+                        onChange={(e) => run(() => ordersAPI.update(order.id, { paymentStatus: e.target.value }))}
+                        className="mt-1 h-10 w-full rounded-xl border border-black/[0.08] bg-white px-3 text-sm text-gray-900"
+                      >
+                        {Object.entries(PAYMENT_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <p className="mt-4 text-xs text-gray-500">Mude a etapa só para corrigir erro. A separação e a entrega atualizam a etapa sozinhas pelos apps, e o cliente é avisado da mudança.</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <select value={fixStatus} onChange={(e) => setFixStatus(e.target.value)} className="h-10 flex-1 rounded-xl border border-black/[0.08] bg-white px-3 text-sm">
                       <option value="">Escolha a etapa correta…</option>
@@ -810,6 +757,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                   </div>
                 </details>
               )}
+              </div>
               </div>
               </div>
             </>

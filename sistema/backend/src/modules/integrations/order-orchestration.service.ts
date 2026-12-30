@@ -12,7 +12,7 @@ import {
 } from './antenor-api.service'
 import { IntegrationModulesService } from './integration-modules.service'
 import { requireEnv } from '../../common/require-env'
-import { reconcileInvoicedItems, Reconciliacao } from '../../common/order-reconciliation'
+import { itemSeparado, reconcileInvoicedItems, Reconciliacao } from '../../common/order-reconciliation'
 import { NotificationsService } from '../notifications/notifications.service'
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
@@ -938,10 +938,15 @@ export class OrderOrchestrationService {
       select: {
         id: true,
         erpDav: true,
+        discount: true,
         items: {
           select: {
+            status: true,
             quantity: true,
+            fulfilledQuantity: true,
             unitPrice: true,
+            finalUnitPrice: true,
+            finalSubtotal: true,
             product: { select: { erpProductId: true, ean: true, secondaryEans: true, name: true } },
           },
         },
@@ -971,20 +976,12 @@ export class OrderOrchestrationService {
     const statusPdv = await this.antenorApi.getOrderStatus(externalOrderNumber).catch(() => null)
     const fat = statusPdv?.faturamento
 
-    const reconciliacao = reconcileInvoicedItems(
-      order.items.map((i) => ({
-        erpProductId: i.product?.erpProductId ?? null,
-        ean: i.product?.ean ?? null,
-        secondaryEans: i.product?.secondaryEans ?? null,
-        name: i.product?.name ?? null,
-        // `quantity` de proposito, nao `fulfilledQuantity`. O que o separador
-        // pesou e etapa intermediaria; o que interessa ao cliente e comparar o
-        // que ELE aprovou no checkout com o que o cupom cobrou.
-        quantity: Number(i.quantity),
-        unitPrice: Number(i.unitPrice),
-      })),
-      faturados,
-    )
+    // Contra o que foi SEPARADO, desde 30/12/2026 (antes, contra o pedido do
+    // site): ver common/order-reconciliation.ts.
+    const reconciliacao = reconcileInvoicedItems(order.items.map(itemSeparado), faturados, {
+      valorCupom: fat?.valorCupom,
+      desconto: Number(order.discount || 0),
+    })
 
     // Cupom ainda sendo registrado (08/10/2026). O item cortado na separacao
     // chega ao cupom na hora, ja cancelado (vem do DAV), e os vendidos entram
@@ -1014,7 +1011,7 @@ export class OrderOrchestrationService {
           : 'order.invoice_reconciled',
         payload: {
           dav: order.erpDav,
-          totalPedido: reconciliacao.totalPedido,
+          totalSeparado: reconciliacao.totalSeparado,
           totalFaturado: reconciliacao.totalFaturado,
           diferenca: reconciliacao.diferenca,
           itens: reconciliacao.itens,
@@ -1035,7 +1032,7 @@ export class OrderOrchestrationService {
 
     if (reconciliacao.temDivergencia) {
       this.logger.warn(
-        `Pedido ${orderId} (DAV ${order.erpDav}): cobrado R$ ${reconciliacao.totalFaturado} contra R$ ${reconciliacao.totalPedido} aprovados (diferenca R$ ${reconciliacao.diferenca}).`,
+        `Pedido ${orderId} (DAV ${order.erpDav}): cobrado R$ ${reconciliacao.totalFaturado} contra R$ ${reconciliacao.totalSeparado} separados (diferenca R$ ${reconciliacao.diferenca}).`,
       )
     }
 

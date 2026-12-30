@@ -14,6 +14,18 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.31.0',
+    date: '30/12/2026',
+    title: 'Tela do Pedido Mais Clara, com o Tempo de Cada Etapa',
+    highlights: [
+      { type: 'feat', description: 'O pedido mostra quanto tempo levou para ser concluído e a hora de cada etapa: espera, separação, caixa e entrega. Se a entrega foi marcada muito depois do cupom, a tela avisa. Na lista, cada pedido concluído também mostra o tempo.' },
+      { type: 'feat', description: 'Os itens vêm separados por situação: em falta, trocas, incluídos depois do pedido, a separar e separados.' },
+      { type: 'feat', description: 'Valores, cupom do caixa, pagamento, cliente e entrega ficam cada um no seu quadro. O histórico agrupa os registros de item e mostra o nome de quem fez.' },
+      { type: 'fix', description: 'O cupom agora é comparado com o que foi separado, não com o pedido original. Peso ajustado e item em falta não viram mais aviso falso; quando algo está diferente de verdade, a tela diz qual item e quanto, inclusive quando o item foi cancelado no caixa.' },
+      { type: 'fix', description: 'Pedido em vale-alimentação aparecia como "Dinheiro" na correção de pagamento, e não dava para filtrar por essa forma.' },
+    ],
+  },
+  {
     version: '1.30.0',
     date: '30/12/2026',
     title: 'Do Pedido Direto para o Cadastro do Produto',
