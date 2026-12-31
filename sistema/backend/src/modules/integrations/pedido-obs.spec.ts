@@ -71,6 +71,11 @@ describe('buildPedidoObs — resumo de troca', () => {
 // escrevia "PRIMEIRO PEDIDO" ali, e a loja se guiava por isso pra cobrar
 // (ou nao) a entrega.
 describe('buildPedidoObs — entrega', () => {
+  it('desconto de cupom vem primeiro, porque o DAV nao leva', () => {
+    expect(obs(build(), entrega({ delivery: 6, discount: 19 }))).toMatch(/^APLICAR DESCONTO DE R\$ 19,00 \/ /)
+    expect(obs(build(), entrega({ delivery: 6, discount: 0 }))).not.toContain('DESCONTO')
+  })
+
   const entrega = (over: Record<string, unknown>) => pedido({ fulfillmentType: 'DELIVERY', delivery: 0, ...over })
 
   it('entrega cobrada mostra a taxa', () => {

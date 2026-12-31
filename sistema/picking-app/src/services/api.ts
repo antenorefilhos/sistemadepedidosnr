@@ -77,6 +77,8 @@ export interface Order {
   paymentMethod: string
   fulfillmentType?: string
   delivery?: number
+  /** Desconto de cupom. O DAV nao leva: o caixa aplica no PDV. */
+  discount?: number
   deliverySnapshot?: { freeShippingReason?: 'FIRST_ORDER' | 'EARNED' | null; freeAbove?: number | null } | null
   addressSnapshot?: {
     street?: string

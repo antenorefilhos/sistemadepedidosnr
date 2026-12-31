@@ -376,7 +376,8 @@ export default function OrdersSection({ openOrderId, onOpenOrderConsumed }: { op
                   </span>
                   <span className="order-3 md:order-none">
                     <StatusPill status={o.status} late={late} />
-                    {late && <span className="mt-0.5 block text-xs text-amber-800">parado há {duration(minutesSince(o.updatedAt))}</span>}
+                    {o.earlyReceipt && <span className="mt-0.5 block text-xs font-medium text-rose-700">já passou no caixa</span>}
+                    {late && !o.earlyReceipt && <span className="mt-0.5 block text-xs text-amber-800">parado há {duration(minutesSince(o.updatedAt))}</span>}
                     {o.pickerName && <span className="mt-0.5 block text-xs text-gray-600">{o.status === 'PICKING' ? 'separando' : 'separou'}: {o.pickerName}</span>}
                   </span>
                   <span className="order-4 text-right text-xs text-gray-500 md:order-none md:text-left">
@@ -417,8 +418,9 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
   const [cancelReason, setCancelReason] = useState('')
   // Pergunta ao caixa, e nao ao status: o PDV pode faturar um pedido que ainda consta em separacao aqui.
   const [pdvReceipt, setPdvReceipt] = useState<PdvReceipt | null>(null)
+  const early = Boolean(order?.earlyReceipt)
   useEffect(() => {
-    if (!cancelOpen) return
+    if (!cancelOpen && !early) return
     let stale = false
     setPdvReceipt(null)
     ordersAPI.pdvReceipt(orderId)
@@ -427,7 +429,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
     return () => {
       stale = true
     }
-  }, [cancelOpen, orderId])
+  }, [cancelOpen, early, orderId])
   const [fixStatus, setFixStatus] = useState('')
   const [productOpen, setProductOpen] = useState<string | null>(null)
   const [allItems, setAllItems] = useState(false)
@@ -579,6 +581,27 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                     className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-xs text-gray-900 ring-1 ring-black/10"
                   >
                     Conferido
+                  </button>
+                </div>
+              )}
+              {order.earlyReceipt && (
+                <div role="alert" className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900 sm:flex-row sm:items-center">
+                  <span className="min-w-0 flex-1">
+                    <strong className="block">Este pedido já passou no caixa, mas continua em separação</strong>
+                    <span className="block tabular-nums">
+                      {[
+                        order.earlyReceipt.number && `Cupom ${order.earlyReceipt.number}`,
+                        pdvReceipt?.state === 'VALID' && pdvReceipt.cashier && `caixa ${pdvReceipt.cashier}`,
+                        `visto em ${shortDate(order.earlyReceipt.at)}`,
+                      ].filter(Boolean).join(' · ')}
+                    </span>
+                    {pdvReceipt?.state === 'VALID' && pdvReceipt.value != null && (
+                      <span className="block font-medium tabular-nums">Cobrado {brl(pdvReceipt.value)} · Pedido sem frete {brl(order.total - Number(order.delivery || 0))}</span>
+                    )}
+                    <span className="mt-1 block">Cliente já atendido? Vincule: o pedido vai para {order.fulfillmentType === 'PICKUP' ? '"pronto para retirada"' : '"pronto para entrega"'} e o cliente não recebe aviso. Ainda separando? Envie ao caixa pelo app.</span>
+                  </span>
+                  <button type="button" disabled={busy} onClick={() => run(() => ordersAPI.linkReceipt(order.id))} className="shrink-0 rounded-xl bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50">
+                    Vincular ao cupom
                   </button>
                 </div>
               )}

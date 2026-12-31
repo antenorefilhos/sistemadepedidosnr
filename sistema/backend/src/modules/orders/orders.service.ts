@@ -16,7 +16,9 @@ import { AntenorApiService } from '../integrations/antenor-api.service'
 import { OrderOrchestrationService } from '../integrations/order-orchestration.service'
 import { CreateOrderDto } from './dto/create-order.dto'
 import { UpdateOrderDto } from './dto/update-order.dto'
-import { MILESTONE_EVENTS, orderMilestones, receiptCheck, pickerNames, RECEIPT_REVIEWED, receiptReviewHolds } from './order-insights'
+import { INVOICED_EARLY } from '../../common/cashier-status'
+import { orderTotal } from '../../common/order-total'
+import { MILESTONE_EVENTS, orderMilestones, receiptCheck, pickerNames, earlyReceipt, RECEIPT_REVIEWED, receiptReviewHolds } from './order-insights'
 import { AuditLogService } from '../audit-log/audit-log.service'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
@@ -950,6 +952,7 @@ export class OrdersService {
       events: withNames,
       times: orderMilestones(events),
       receipt,
+      earlyReceipt: earlyReceipt(order.status, events),
       receiptReview: review && receiptReviewHolds(review.payload, receipt?.totalFaturado, order.total) ? { at: review.createdAt, by: review.actorName } : null,
       pickerName: task?.pickerName ?? null,
       pickingTaskId: task?.id ?? null,
@@ -958,10 +961,10 @@ export class OrdersService {
   }
 
   /** Quando cada etapa aconteceu e o valor do cupom, para a lista de pedidos do admin. */
-  private async withTimesAndReceipt<T extends { id: string; total: number }>(orders: T[]) {
+  private async withTimesAndReceipt<T extends { id: string; total: number; status: string }>(orders: T[]) {
     if (orders.length === 0) return []
     const ids = orders.map((o) => o.id)
-    const [events, receipts, reviews, tasks] = await Promise.all([
+    const [events, receipts, reviews, tasks, early] = await Promise.all([
       this.prisma.orderEvent.findMany({
         where: { orderId: { in: ids }, type: { in: Object.keys(MILESTONE_EVENTS) } },
         orderBy: { createdAt: 'asc' },
@@ -979,6 +982,7 @@ export class OrdersService {
         select: { orderId: true, payload: true },
       }),
       this.prisma.pickingTask.findMany({ where: { orderId: { in: ids }, pickerName: { not: null } }, select: { orderId: true, pickerName: true } }),
+      this.prisma.orderEvent.findMany({ where: { orderId: { in: ids }, type: INVOICED_EARLY }, select: { orderId: true, type: true, createdAt: true, payload: true } }),
     ])
     const byOrder = new Map<string, typeof events>()
     for (const e of events) byOrder.set(e.orderId, [...(byOrder.get(e.orderId) || []), e])
@@ -991,6 +995,7 @@ export class OrdersService {
         ...o,
         times: orderMilestones(byOrder.get(o.id) || []),
         receiptTotal,
+        earlyReceipt: earlyReceipt(o.status, early.filter((e) => e.orderId === o.id)),
         receiptReviewed: receiptReviewHolds(reviewByOrder.get(o.id), receiptTotal, o.total),
         pickerName: pickerByOrder.get(o.id) ?? null,
       }
@@ -1003,6 +1008,12 @@ export class OrdersService {
    */
   pdvReceipt(id: string, context: Partial<OrderTenantContext>) {
     return this.orderOrchestrationService.pdvReceipt(context, id)
+  }
+
+  /** "Vincular ao cupom": pedido faturado no PDV que ainda constava em separacao. */
+  async linkReceipt(id: string, context: Partial<OrderTenantContext>, actor?: OrderOmsActor) {
+    await this.orderOrchestrationService.linkReceipt(context, id, actor)
+    return this.findAdminOrder(id, context)
   }
 
   async reviewReceipt(id: string, reviewed: boolean, context: Partial<OrderTenantContext>, actor?: OrderOmsActor) {
@@ -1230,7 +1241,7 @@ export class OrdersService {
       return sum + (finalSubtotal ?? item.subtotal)
     }, 0)
     const roundedSubtotal = this.roundMoney(subtotal)
-    const total = this.roundMoney(roundedSubtotal + order.delivery - order.discount)
+    const total = this.roundMoney(orderTotal(roundedSubtotal, order.delivery, order.discount))
 
     return this.prisma.order.update({
       where: { id: orderId },

@@ -1249,6 +1249,12 @@ Tempo do pedido (`admin/src/utils/orderTimes.ts`): a hora do cupom vem do PDV e 
 
 Se o caixa abre o DAV antes de o ajuste da separação chegar (`PUT /itens`), cobra o pedido original e, ao fechar, regrava os itens por cima do ajuste. O PUT responde certo e o `valorPedido` fica certo: só o cupom mostra o erro. Segundo a consulta do ORQ-API, 13 de 117 pedidos desde 01/11, quatro seguidos em 30/12 (102292 a 102295). Por isso o app de separação só mostra o DAV depois do envio com `erpItemsSync` diferente de `PENDING` (`hasPdvCode`, `picking-app/src/utils/orderCode.ts`), com o valor que o PDV deve exibir. A lista `GET /picker/orders` nem manda o DAV antes do envio (`hideDavBeforeCashier`), o que cobre o Notificador já instalado. O admin ainda mostra. Item incluído na separação vai com preço e EAN, senão a API leva de 9 a 15 s.
 
+## Pedido faturado antes do envio ao caixa, e desconto de cupom (30/12/2026)
+
+O PDV pode faturar um pedido que ainda está em separação aqui (102276, 102296). O webhook respondia 400 e o aviso se perdia. Agora `noteEarlyInvoice` grava `order.invoiced_early` uma vez, **sem mudar o status**, e o admin avisa (Visão geral, lista e pedido). "Vincular ao cupom" (`linkReceipt`) confere o cupom ao vivo, leva a "pronto", fecha a tarefa e não avisa o cliente. A consulta de 5 minutos (`PdvCancellationScheduler`) cobre webhook perdido. A lista de status está em `common/cashier-status.ts`.
+
+**O DAV não leva desconto.** Cupom de valor em produto precisa ser aplicado à mão no PDV: o app mostra o total do PDV e o desconto, e a `observacao` começa com "APLICAR DESCONTO DE R$ X". `valorTotal` vai sem abater. Segundo o ORQ-API, desconto dado no total deixa o `valorCupom` bruto; só o dado no item já vem abatido. O envio automático (`tbPedido.vlDesconto`) espera teste no caixa.
+
 ## Quem separou o pedido (30/12/2026)
 
 A equipe usa **uma conta só** no app de separação ("Separador 01"), então `picking_tasks.assignedToId` não diz quem separou. A pessoa vem de `picker_people` (cadastro em Separação > Quem separa: incluir, renomear, ocultar, apagar), escolhida no app antes de começar, e fica em `picking_tasks.pickerPersonId/pickerName`. O **nome é cópia de propósito**: apagar ou renomear a pessoa não muda pedido antigo. Regras: abrir o pedido continua sem gravar nada; sem nenhum nome ativo o app não pergunta; com nome ativo, o servidor recusa o envio ao caixa sem quem separou (`sendToCashier`); depois do caixa só o admin corrige o nome. O histórico usa o nome da pessoa nos registros do app (`pickerNames`, `order-insights.ts`).

@@ -4,6 +4,8 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../../common/prisma.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { PickedItemsSyncService } from '../integrations/picked-items-sync.service'
+import { BEFORE_CASHIER } from '../../common/cashier-status'
+import { orderTotal } from '../../common/order-total'
 import { IntegrationModulesService } from '../integrations/integration-modules.service'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
@@ -63,8 +65,6 @@ const PAST_CASHIER_STATUSES = [
   'CANCELLED',
   'REFUNDED',
 ]
-
-const BEFORE_CASHIER = ['PENDING', 'CONFIRMED', 'PICKING_PENDING', 'PICKING', 'WAITING_CUSTOMER_SUBSTITUTION', 'CONFERENCE_PENDING', 'PACKING']
 
 /**
  * A lista do app e do Notificador nao entrega o DAV antes do envio ao caixa
@@ -865,7 +865,7 @@ export class PickingService {
       if (['MISSING', 'CANCELLED', 'SUBSTITUTED'].includes(item.status)) return sum
       return sum + (this.numberValue(item.finalSubtotal) ?? item.subtotal)
     }, 0)
-    const totalWithout = this.roundMoney(itemsTotal + Number(order.delivery || 0) - Number(order.discount || 0))
+    const totalWithout = this.roundMoney(orderTotal(itemsTotal, Number(order.delivery || 0), Number(order.discount || 0)))
     const totalWith = this.roundMoney(totalWithout + extra)
     const message = buildSubstitutionMessage({
       customerName: order.customer?.name,
@@ -1796,7 +1796,7 @@ export class PickingService {
       return sum + (this.numberValue(item.finalSubtotal) ?? item.subtotal)
     }, 0)
     const roundedSubtotal = this.roundMoney(subtotal)
-    const total = this.roundMoney(roundedSubtotal + order.delivery - order.discount)
+    const total = this.roundMoney(orderTotal(roundedSubtotal, order.delivery, order.discount))
 
     return this.prisma.order.update({
       where: { id: orderId },

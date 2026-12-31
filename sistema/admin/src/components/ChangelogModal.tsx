@@ -14,6 +14,15 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.38.0',
+    date: '30/12/2026',
+    title: 'Pedido Que Passou no Caixa Sem Sair da Separação',
+    highlights: [
+      { type: 'feat', description: 'Quando um pedido passa no caixa sem ter sido enviado pelo app, a Visão geral e a lista de pedidos avisam. No pedido, o botão "Vincular ao cupom" confere o cupom no caixa e tira o pedido da separação.' },
+      { type: 'fix', description: 'Cupom com desconto em produtos: a observação do pedido e o app de separação agora mostram o desconto que o caixa precisa aplicar no PDV.' },
+    ],
+  },
+  {
     version: '1.37.0',
     date: '30/12/2026',
     title: 'DAV Só Depois de Enviar ao Caixa',

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../../common/prisma.service'
+import { BEFORE_CASHIER, INVOICED_EARLY } from '../../common/cashier-status'
 
 // Painel inicial do admin (refeito em 29/09/2026 com o Jonathan). Tudo que a
 // tela mostra sai daqui, ja calculado: antes o navegador baixava TODOS os
@@ -120,6 +121,12 @@ export class DashboardOverviewService {
       count: orders.filter((o) => stage.statuses.includes(o.status)).length,
     }))
 
+    const early = await this.prisma.orderEvent.findMany({
+      where: { type: INVOICED_EARLY, orderId: { in: orders.filter((o) => BEFORE_CASHIER.includes(o.status)).map((o) => o.id) } },
+      select: { orderId: true, createdAt: true },
+    })
+    const earlyAt = new Map(early.map((e) => [e.orderId, e.createdAt]))
+
     const alerts: Array<{ orderId: string; code: string; customer: string; message: string; minutes: number }> = []
     for (const order of orders) {
       const code = order.id.slice(-8).toUpperCase()
@@ -127,6 +134,11 @@ export class DashboardOverviewService {
       const age = Math.round((now.getTime() - order.createdAt.getTime()) / 60000)
       if (order.status === 'FAILED_SYNC') {
         alerts.push({ orderId: order.id, code, customer, message: 'não chegou ao ERP (falha de envio)', minutes: age })
+        continue
+      }
+      const invoicedAt = earlyAt.get(order.id)
+      if (invoicedAt) {
+        alerts.push({ orderId: order.id, code, customer, message: 'já passou no caixa, mas continua em separação', minutes: Math.round((now.getTime() - invoicedAt.getTime()) / 60000) })
         continue
       }
       // Agendado para mais de 1 h a frente: ainda nao e atraso.

@@ -630,6 +630,8 @@ export interface AdminOrderSummary {
   times?: OrderTimes
   /** Valor do cupom do caixa, sem frete. */
   receiptTotal?: number | null
+  /** O caixa ja faturou e o pedido continua em separacao aqui. */
+  earlyReceipt?: { at: string; number: number | null; value: number | null } | null
   /** Alguem ja conferiu esta diferenca (volta a false se os valores mudarem). */
   receiptReviewed?: boolean
   /** Quem se identificou no app de separacao. */
@@ -710,6 +712,8 @@ export interface AdminOrder {
   events?: AdminOrderEvent[]
   times?: OrderTimes
   receipt?: OrderReceiptCheck | null
+  /** O caixa ja faturou e o pedido continua em separacao aqui. */
+  earlyReceipt?: { at: string; number: number | null; value: number | null } | null
   receiptReview?: { at: string; by?: string | null } | null
   pickerName?: string | null
   pickingTaskId?: string | null
@@ -1088,6 +1092,7 @@ export const ordersAPI = {
       // aviso ao cliente) e registra quem mudou. Antes gravava direto como evento.
       : api.post<AdminOrder>(`/admin/orders/${id}/status`, { status, ...(reason && { reason }) }),
   /** Cupom valendo no caixa agora; consultado antes de cancelar. */
+  linkReceipt: (id: string) => api.post<AdminOrder>(`/admin/orders/${id}/link-receipt`),
   pdvReceipt: (id: string) => api.get<PdvReceipt>(`/admin/orders/${id}/pdv-receipt`),
   /** Lista enxuta para a tela de pedidos (so o que as linhas mostram). */
   listSummary: (params?: { productId?: string }) => api.get<AdminOrderSummary[]>('/admin/orders', { params: { view: 'summary', limit: 1000, ...params } }),

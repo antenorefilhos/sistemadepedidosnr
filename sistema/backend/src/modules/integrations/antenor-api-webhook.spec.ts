@@ -27,6 +27,14 @@ describe('handleWebhookStatus (JON-23)', () => {
     expect(resultado.processado).toBe(false)
   })
 
+  it.each(['CONFIRMED', 'PICKING', 'WAITING_CUSTOMER_SUBSTITUTION'])('faturado com o pedido em %s: registra o aviso, responde ok e nao muda o status', async (status) => {
+    mockPrisma.order.findFirst.mockResolvedValue({ id: 'order-1', status })
+    const note = ((service as unknown as { noteEarlyInvoice: jest.Mock }).noteEarlyInvoice = jest.fn().mockResolvedValue(true))
+    await expect(service.handleWebhookStatus({ numeroDAV: '102296', statusGeral: 'FATURADO_NO_PDV', faturamento: { nrCupom: 217211 } })).resolves.toMatchObject({ processado: true, status })
+    expect(note).toHaveBeenCalledWith('order-1', { number: 217211 })
+    expect((service as unknown as { markInvoiced: jest.Mock }).markInvoiced).not.toHaveBeenCalled()
+  })
+
   it('FATURADO_NO_PDV: chama markInvoiced com o pedido resolvido pelo DAV', async () => {
     mockPrisma.order.findFirst.mockResolvedValue({ id: 'order-1' })
     const resultado = await service.handleWebhookStatus({

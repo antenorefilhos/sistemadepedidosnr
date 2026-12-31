@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule'
 import { PrismaService } from '../../common/prisma.service'
 import { IntegrationModulesService } from './integration-modules.service'
 import { AntenorApiService } from './antenor-api.service'
+import { BEFORE_CASHIER } from '../../common/cashier-status'
 import { OrderOrchestrationService } from './order-orchestration.service'
 
 // Mesma lista de status finais usada em data-privacy.service.ts -- pedido
@@ -46,6 +47,21 @@ export class PdvCancellationScheduler {
     }
   }
 
+  /**
+   * Rede de seguranca do aviso de faturamento (30/12/2026): cupom de pedido que
+   * ainda esta em separacao vira aviso no admin; cupom de pedido que ja esta no
+   * caixa avanca o pedido, se o aviso do PDV se perdeu.
+   */
+  private async checkInvoiced(pedido: { id: string; status: string }, statusErp: { faturamento?: { numeroCupom?: number | null; valorCupom?: number | null } | null; cancelamento?: unknown }) {
+    const sale = statusErp.faturamento
+    if (!sale?.numeroCupom || statusErp.cancelamento) return
+    if (BEFORE_CASHIER.includes(pedido.status)) {
+      await this.orderOrchestration.noteEarlyInvoice(pedido.id, { number: sale.numeroCupom, value: sale.valorCupom })
+    } else if (pedido.status === 'READY_FOR_CHECKOUT') {
+      await this.orderOrchestration.markInvoiced(undefined, pedido.id, { nrCupom: Number(sale.numeroCupom) })
+    }
+  }
+
   @Cron(process.env.PDV_CANCELLATION_CRON || '*/5 * * * *', { name: 'pdv-cancellation-detection' })
   async handleCheck(): Promise<void> {
     if (!this.enabled) return
@@ -73,7 +89,7 @@ export class PdvCancellationScheduler {
           status: { notIn: FINAL_ORDER_STATUSES },
           createdAt: { gte: desde },
         },
-        select: { id: true, erpDav: true },
+        select: { id: true, erpDav: true, status: true },
         orderBy: { createdAt: 'asc' },
         take: 200,
       })
@@ -84,7 +100,11 @@ export class PdvCancellationScheduler {
       for (const pedido of candidatos) {
         try {
           const statusErp = await this.antenorApi.getOrderStatus(pedido.erpDav as string)
-          if (!statusErp || !CANCELADO_NO_ERP.includes(statusErp.statusGeral)) continue
+          if (!statusErp) continue
+          if (!CANCELADO_NO_ERP.includes(statusErp.statusGeral)) {
+            await this.checkInvoiced(pedido, statusErp)
+            continue
+          }
 
           await this.orderOrchestration.markCancelledInErp(undefined, pedido.id, {
             canceladoEm: statusErp.cancelamento?.canceladoEm,

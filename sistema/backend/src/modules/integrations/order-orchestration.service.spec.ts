@@ -941,14 +941,14 @@ describe('OrderOrchestrationService', () => {
     afterEach(() => mockIntegrationModulesService.isEnabled.mockReset().mockImplementation(async (key: string) => key !== 'antenorapi'))
 
     it('cupom valendo devolve numero, valor, caixa e pagamento', async () => {
-      setup({ statusGeral: 'FATURADO_NO_PDV', faturamento })
+      setup({ numeroDAV: '102276', statusGeral: 'FATURADO_NO_PDV', faturamento })
       expect(await service.pdvReceipt(undefined, 'o1')).toEqual({ state: 'VALID', number: 216646, value: 139.8, cashier: 2, payment: 'Cartão de Crédito' })
     })
 
     it('sem faturamento, ou com o cupom ja cancelado, nao ha venda valendo', async () => {
-      setup({ statusGeral: 'AGUARDANDO_PDV' })
+      setup({ numeroDAV: '102276', statusGeral: 'AGUARDANDO_PDV' })
       expect(await service.pdvReceipt(undefined, 'o1')).toEqual({ state: 'NONE' })
-      setup({ statusGeral: 'FATURADO_NO_PDV', faturamento, cancelamento: { canceladoEm: 'y' } })
+      setup({ numeroDAV: '102276', statusGeral: 'FATURADO_NO_PDV', faturamento, cancelamento: { canceladoEm: 'y' } })
       expect(await service.pdvReceipt(undefined, 'o1')).toEqual({ state: 'NONE' })
     })
 

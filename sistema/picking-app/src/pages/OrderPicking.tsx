@@ -151,6 +151,8 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
 
   // Ajuste ainda nao chegou ao ERP (28/12/2026): a API tenta a cada minuto, e a
   // tela acompanha para o separador saber a hora de liberar o caixa.
+  // O desconto nunca passa do valor dos produtos (mesma regra do servidor).
+  const pdvDiscount = Math.min(Number(order?.discount || 0), Number(order?.subtotal || 0))
   const waitingErp = order?.status === 'READY_FOR_CHECKOUT' && order.erpItemsSync === 'PENDING'
   useEffect(() => {
     if (!waitingErp) return
@@ -1062,16 +1064,19 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
                 {order.status === 'READY_FOR_CHECKOUT' && hasPdvCode(order) && order.erpItemsSync !== 'TOO_LATE' && (
                   <div role="status" className="rounded-xl border border-green-300 bg-green-50 px-3 py-2.5 text-green-900">
                     <div className="flex items-end justify-between gap-3">
-                      <p className="text-sm">DAV<span className="block text-2xl font-bold leading-tight tabular-nums">{getOrderPdvCode(order)}</span></p>
-                      <p className="text-right text-sm">O PDV deve mostrar<span className="block text-2xl font-bold leading-tight tabular-nums">{brl(Number(order.total) - Number(order.delivery || 0))}</span></p>
+                      <p className="text-sm">Digite no PDV<span className="block text-2xl font-bold leading-tight tabular-nums">{getOrderPdvCode(order)}</span></p>
+                      <p className="text-right text-sm">Tem que dar<span className="block text-2xl font-bold leading-tight tabular-nums">{brl(Number(order.total) - Number(order.delivery || 0) + pdvDiscount)}</span></p>
                     </div>
-                    <p className="mt-1.5 text-sm">Veio valor diferente? Não cobre: compare item por item com esta tela.{Number(order.delivery) > 0 && ` O frete de ${brl(Number(order.delivery))} fica fora do cupom.`}</p>
+                    {pdvDiscount > 0 && (
+                      <p className="mt-2 rounded-lg bg-amber-100 px-2.5 py-2 text-base font-bold text-amber-900">Dê {brl(pdvDiscount)} de desconto</p>
+                    )}
+                    <p className="mt-1.5 text-sm font-semibold">Deu diferente? Não cobre. Confira os itens.</p>
                   </div>
                 )}
                 {waitingErp && (
                   <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
                     <p className="font-semibold">Espere para passar no caixa</p>
-                    <p>Os pesos e as faltas ainda não chegaram ao PDV. O número do DAV aparece aqui assim que chegarem; o sistema tenta a cada minuto. Se demorar, peça o DAV a quem está no admin e confira item por item.</p>
+                    <p>O número do pedido aparece aqui sozinho, em instantes.</p>
                   </div>
                 )}
                 {order.erpItemsSync === 'TOO_LATE' && ['READY_FOR_CHECKOUT', 'READY_FOR_DELIVERY', 'READY_FOR_PICKUP'].includes(order.status) && (

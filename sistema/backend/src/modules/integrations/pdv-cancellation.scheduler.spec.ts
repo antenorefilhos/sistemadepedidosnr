@@ -105,6 +105,22 @@ describe('PdvCancellationScheduler', () => {
     })
   })
 
+  it.each([
+    ['PICKING', 'noteEarlyInvoice'],
+    ['READY_FOR_CHECKOUT', 'markInvoiced'],
+    ['READY_FOR_DELIVERY', null],
+  ])('cupom valendo com o pedido em %s -> %s', async (status, method) => {
+    const calls = { noteEarlyInvoice: jest.fn(), markInvoiced: jest.fn() }
+    Object.assign(mockOrchestration, calls)
+    mockPrisma.order.findMany.mockResolvedValue([{ id: 'o', erpDav: '102296', status }])
+    mockAntenorApi.getOrderStatus.mockResolvedValue({ statusGeral: 'FATURADO_NO_PDV', faturamento: { numeroCupom: 217211, valorCupom: 24.96 } })
+
+    await scheduler.handleCheck()
+
+    expect(Object.entries(calls).filter(([, f]) => f.mock.calls.length).map(([k]) => k)).toEqual(method ? [method] : [])
+    expect(mockOrchestration.markCancelledInErp).not.toHaveBeenCalled()
+  })
+
   it('cancelado no PDV (variante do status) tambem reflete', async () => {
     mockPrisma.order.findMany.mockResolvedValue([{ id: 'order-2', erpDav: '102076' }])
     mockAntenorApi.getOrderStatus.mockResolvedValue({ statusGeral: 'CANCELADO_NO_PDV' })

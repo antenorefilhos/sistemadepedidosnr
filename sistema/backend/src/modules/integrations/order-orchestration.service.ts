@@ -13,6 +13,7 @@ import {
 import { IntegrationModulesService } from './integration-modules.service'
 import { requireEnv } from '../../common/require-env'
 import { itemSeparado, reconcileInvoicedItems, Reconciliacao } from '../../common/order-reconciliation'
+import { BEFORE_CASHIER, INVOICED_EARLY } from '../../common/cashier-status'
 import { NotificationsService } from '../notifications/notifications.service'
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
 import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.constants'
@@ -174,7 +175,8 @@ export class OrderOrchestrationService {
 
     return {
       cdEcomPedido,
-      valorTotal: this.round2(payload.total),
+      // Sem abater o desconto: o ERP guarda a soma dos itens e o caixa aplica no PDV.
+      valorTotal: this.round2(payload.total + Number(payload.discount || 0)),
       valorFrete: this.round2(payload.delivery),
       formaPagamentoTexto: this.paymentMethodLabel(payload.paymentMethod),
       // Aceita string vazia OU null do lado deles -- reusa buildPedidoObs, que
@@ -628,6 +630,8 @@ export class OrderOrchestrationService {
         this.antenorApi.getOrderStatus(await this.resolveExternalOrderNumber(orderId)),
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('tempo esgotado')), 8000) }),
       ])
+      // Buscado pelo nosso numero; o DAV da resposta tem que ser o do pedido.
+      if (status && String(status.numeroDAV ?? '').trim() !== String(order.erpDav).trim()) return { state: 'UNKNOWN' as const }
       const sale = status?.faturamento
       if (!sale || status.cancelamento || status.statusGeral === 'CANCELADO_NA_RETAGUARDA') return { state: 'NONE' as const }
       return {
@@ -753,7 +757,10 @@ export class OrderOrchestrationService {
     }
     const payment = paymentLabels[payload.paymentMethod] || payload.paymentMethod
 
-    return [payload.notes?.trim(), this.buildDeliveryLabel(payload), this.buildTrocaLabel(payload), payment ? `Pgto: ${payment}` : null]
+    // O DAV nao leva desconto: sem isto o caixa cobraria o cupom do cliente (30/12/2026).
+    const discount = Number(payload.discount) > 0 ? `APLICAR DESCONTO DE R$ ${Number(payload.discount).toFixed(2).replace('.', ',')}` : null
+
+    return [discount, payload.notes?.trim(), this.buildDeliveryLabel(payload), this.buildTrocaLabel(payload), payment ? `Pgto: ${payment}` : null]
       .filter(Boolean)
       .join(' / ')
       .slice(0, 500)
@@ -1141,6 +1148,72 @@ export class OrderOrchestrationService {
   }
 
   /**
+   * O PDV faturou um pedido que nao foi enviado ao caixa pelo app (30/12/2026).
+   * So registra, uma vez: o status nao muda sozinho, porque a separacao pode
+   * estar em andamento. O admin mostra o aviso e a pessoa decide (`linkReceipt`).
+   */
+  async noteEarlyInvoice(orderId: string, sale: { number?: number | null; value?: number | null } = {}) {
+    if (await this.prisma.orderEvent.findFirst({ where: { orderId, type: INVOICED_EARLY }, select: { id: true } })) return false
+    const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { tenantId: true, storeId: true, status: true, erpDav: true } })
+    if (!order || !BEFORE_CASHIER.includes(order.status)) return false
+    await this.prisma.orderEvent.create({
+      data: {
+        tenantId: order.tenantId || DEFAULT_TENANT_ID,
+        storeId: order.storeId || DEFAULT_STORE_ID,
+        orderId,
+        type: INVOICED_EARLY,
+        payload: { dav: order.erpDav, status: order.status, nrCupom: sale.number ?? null, valorCupom: sale.value ?? null },
+        actorType: 'SYSTEM',
+      },
+    })
+    return true
+  }
+
+  /**
+   * "Vincular ao cupom" do admin: tira da separacao o pedido que ja passou no
+   * caixa. Confere o cupom no PDV na hora. Nao avisa o cliente: em geral ele ja
+   * foi atendido por fora. Item nao separado fica como esta.
+   */
+  async linkReceipt(context: Partial<TenantContext> | undefined, orderId: string, actor?: { actorType?: string; actorId?: string | null }) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, ...tenantStoreWhere(context) },
+      select: { id: true, status: true, fulfillmentType: true, erpDav: true, tenantId: true, storeId: true },
+    })
+    if (!order) throw new NotFoundException('Pedido nao encontrado.')
+    if (!BEFORE_CASHIER.includes(order.status)) throw new BadRequestException('Este pedido já saiu da separação. Atualize a tela.')
+
+    const receipt = await this.pdvReceipt(context, orderId)
+    if (receipt.state === 'UNKNOWN') throw new BadRequestException('O caixa não respondeu agora. Tente de novo em instantes.')
+    if (receipt.state === 'NONE') throw new BadRequestException('Não há cupom valendo no caixa para este pedido.')
+
+    const early = await this.prisma.orderEvent.findFirst({ where: { orderId, type: INVOICED_EARLY }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } })
+    const proximo = order.fulfillmentType === 'PICKUP' ? 'READY_FOR_PICKUP' : 'READY_FOR_DELIVERY'
+    await this.prisma.$transaction(async (tx) => {
+      const claim = await tx.order.updateMany({ where: { id: orderId, status: order.status }, data: { status: proximo } })
+      if (claim.count !== 1) throw new BadRequestException('O pedido mudou de etapa agora. Atualize a tela.')
+      await tx.pickingTask.updateMany({
+        where: { orderId, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      })
+      await tx.orderEvent.create({
+        data: {
+          tenantId: order.tenantId || DEFAULT_TENANT_ID,
+          storeId: order.storeId || DEFAULT_STORE_ID,
+          orderId,
+          type: 'order.invoiced',
+          payload: { status: proximo, dav: order.erpDav, nrCupom: receipt.number, statusAnterior: order.status, vinculadoNoAdmin: true },
+          actorType: actor?.actorType || 'ADMIN',
+          actorId: actor?.actorId ?? null,
+          // A hora em que o cupom foi visto, e nao a do clique (comissao e tempos).
+          ...(early ? { createdAt: early.createdAt } : {}),
+        },
+      })
+    })
+    this.reconcileInvoicedOrder(context, orderId).catch(() => {})
+    return { orderId, status: proximo, receipt }
+  }
+
+  /**
    * Recebe o webhook de mudanca de estado do pedido da AntenorApi (JON-23),
    * que aposenta o polling do agente de faturamento (Notificador/).
    *
@@ -1199,10 +1272,14 @@ export class OrderOrchestrationService {
       }
     }
 
-    const order = await this.prisma.order.findFirst({ where: { erpDav: dav }, select: { id: true } })
+    const order = await this.prisma.order.findFirst({ where: { erpDav: dav }, select: { id: true, status: true } })
     if (!order) return { processado: false, motivo: `Nenhum pedido com DAV ${dav}.` }
 
     if (status === 'FATURADO_NO_PDV') {
+      if (BEFORE_CASHIER.includes(order.status)) {
+        await this.noteEarlyInvoice(order.id, { number: payload.faturamento?.nrCupom })
+        return { processado: true, orderId: order.id, status: order.status, registrado: INVOICED_EARLY }
+      }
       const resultado = await this.markInvoiced(undefined, order.id, payload.faturamento || {})
       return { processado: true, orderId: order.id, ...resultado }
     }

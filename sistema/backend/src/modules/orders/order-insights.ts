@@ -1,3 +1,4 @@
+import { BEFORE_CASHIER, INVOICED_EARLY } from '../../common/cashier-status'
 import { itemSeparado, reconcileInvoicedItems, Reconciliacao } from '../../common/order-reconciliation'
 
 // O que a tela do pedido no admin mostra a partir dos eventos ja gravados
@@ -45,6 +46,15 @@ export function pickerNames(events: Array<Evento & { id: string; actorType: stri
     if (current && e.actorType === 'PICKER') out.set(e.id, current)
   }
   return out
+}
+
+/** Cupom que saiu no caixa com o pedido ainda em separacao; some quando ele sai dela. */
+export function earlyReceipt(status: string, events: Evento[]): { at: Date; number: number | null; value: number | null } | null {
+  if (!BEFORE_CASHIER.includes(status)) return null
+  const e = events.find((x) => x.type === INVOICED_EARLY)
+  if (!e) return null
+  const p = (e.payload || {}) as { nrCupom?: number | null; valorCupom?: number | null }
+  return { at: e.createdAt, number: p.nrCupom ?? null, value: p.valorCupom ?? null }
 }
 
 export const RECEIPT_REVIEWED = 'order.receipt_reviewed'

@@ -433,6 +433,12 @@ export class AdminOrdersController {
     return this.ordersService.pdvReceipt(id, getTenantContext(req))
   }
 
+  @Post(':id/link-receipt')
+  @ApiOperation({ summary: 'Vincular ao cupom um pedido faturado que ainda esta em separacao', description: 'Confere o cupom no PDV na hora. Nao avisa o cliente.' })
+  async linkReceipt(@Param('id') id: string, @Req() req: TenantContextRequest) {
+    return this.ordersService.linkReceipt(id, getTenantContext(req), this.actorFromRequest(req))
+  }
+
   @Post(':id/receipt-review')
   @ApiOperation({ summary: 'Marcar a diferenca do cupom como conferida', description: 'reviewed=false desfaz. Se os valores mudarem depois, o aviso volta sozinho.' })
   async reviewReceipt(@Param('id') id: string, @Body() dto: { reviewed?: boolean }, @Req() req: TenantContextRequest) {

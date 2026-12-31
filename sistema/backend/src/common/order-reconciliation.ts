@@ -212,7 +212,8 @@ export function reconcileInvoicedItems(
     })
   })
 
-  const totalSeparado = doisDecimais(soma(itens.map((i) => i.valorSeparado)) - (cupom.desconto || 0))
+  const produtos = soma(itens.map((i) => i.valorSeparado))
+  const totalSeparado = doisDecimais(produtos - Math.min(cupom.desconto || 0, produtos))
   const totalFaturado = cupom.valorCupom ?? somaDasLinhas
   const diferenca = doisDecimais(totalFaturado - totalSeparado)
   return {

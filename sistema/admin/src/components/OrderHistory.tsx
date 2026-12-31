@@ -53,6 +53,7 @@ const EVENT_LABEL: Record<string, string> = {
   'order.delivery_failed': 'Falha na entrega',
   'order.failed_sync': 'Falha ao enviar ao ERP',
   'order.invoiced': 'Faturado no caixa',
+  'order.invoiced_early': 'Passou no caixa ainda em separação',
   'order.invoice_reconciled': 'Cupom conferido',
   'order.invoice_diverged': 'Cupom conferido',
   'order.adjusted_to_receipt': 'Pedido igualado ao cupom do caixa',

@@ -1,6 +1,6 @@
 ---
 name: retomar
-description: Abre a sessão de trabalho — lê o resumo do projeto no vault, os últimos commits, as pendências e a nota do Notificador, e responde curto onde paramos. Use quando o usuário disser "/retomar", "onde paramos?" ou "vamos continuar" no começo de uma sessão.
+description: Abre a sessão de trabalho — lê o resumo do projeto no vault, os últimos commits, as pendências e a nota do Notificador, e responde curto onde paramos. Use quando o usuário disser "/retomar", "/absorver" (para ele é a mesma coisa), "onde paramos?" ou "vamos continuar" no começo de uma sessão.
 ---
 
 # /retomar
