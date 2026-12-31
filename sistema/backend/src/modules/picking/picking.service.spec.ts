@@ -22,6 +22,7 @@ const mockIntegrationModulesService = {
 }
 
 const mockPrismaService = {
+  pickerPerson: { count: jest.fn().mockResolvedValue(0) },
   brandConfig: { findUnique: jest.fn().mockResolvedValue(null) },
   pickingTask: {
     findMany: jest.fn(),
@@ -464,6 +465,24 @@ describe('sendToCashier fecha a tarefa (29/09/2026)', () => {
       where: { id: 'task-1' },
       data: expect.objectContaining({ status: 'COMPLETED' }),
     }))
+  })
+
+  it('sem o nome de quem separou nao vai ao caixa; com nome, vai', async () => {
+    const svc = new PickingService(mockPrismaService as never, mockNotificationsService as never, {} as never, mockIntegrationModulesService as never)
+    const task = { id: 'task-1', status: 'IN_PROGRESS', completedAt: null, items: [{ status: 'PICKED' }] }
+    mockPrismaService.pickerPerson.count.mockResolvedValueOnce(10)
+    mockPrismaService.order.findFirst.mockResolvedValueOnce(baseOrder)
+    mockPrismaService.pickingTask.findFirst.mockResolvedValueOnce(task)
+    mockPrismaService.pickingTask.update.mockClear()
+    await expect(svc.sendToCashier('order-1', {})).rejects.toThrow('quem separou')
+    expect(mockPrismaService.pickingTask.update).not.toHaveBeenCalled()
+
+    mockPrismaService.order.findFirst.mockResolvedValueOnce(baseOrder)
+    mockPrismaService.pickingTask.findFirst.mockResolvedValueOnce({ ...task, pickerName: 'Geovanna' })
+    mockPrismaService.order.update.mockResolvedValueOnce({ ...baseOrder, status: 'READY_FOR_CHECKOUT', erpDav: null })
+    mockPrismaService.orderEvent.create.mockResolvedValueOnce({})
+    await svc.sendToCashier('order-1', {})
+    expect(mockPrismaService.pickingTask.update).toHaveBeenCalled()
   })
 })
 

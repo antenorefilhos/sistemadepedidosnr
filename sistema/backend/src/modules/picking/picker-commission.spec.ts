@@ -55,7 +55,7 @@ describe('PickerCommissionService', () => {
         update: jest.fn(),
       },
       pickerCommissionRate: { findMany: jest.fn().mockResolvedValue(history), create: jest.fn() },
-      pickerCommissionSettings: { findFirst: jest.fn().mockResolvedValue({ enabled, startsAt: new Date('2027-01-01T03:00:00Z') }), upsert: jest.fn() },
+      pickerCommissionPeriod: { findMany: jest.fn().mockResolvedValue(enabled ? [{ startedAt: d('2026-12-30'), endedAt: null }] : []), create: jest.fn(), updateMany: jest.fn() },
       $queryRaw: jest.fn().mockResolvedValue([]),
     }
     const api = { setSellerCommission: jest.fn().mockResolvedValue(undefined) }
@@ -89,12 +89,24 @@ describe('PickerCommissionService', () => {
     expect(prisma.pickerPerson.update).not.toHaveBeenCalled()
   })
 
-  it('antes de janeiro de 2027 nada conta, e o mes de janeiro vai de 1 a 31 em Brasilia', async () => {
-    const { service, prisma } = build(false)
-    await service.report('2026-12', ctx)
-    expect(prisma.$queryRaw).not.toHaveBeenCalled()
-    await service.report('2027-01', ctx)
+  it('so conta o que passou no caixa com a chave ligada, e o mes segue Brasilia', async () => {
+    const { service, prisma } = build(true)
+    prisma.pickerCommissionPeriod.findMany.mockResolvedValue([{ startedAt: d('2027-01-05'), endedAt: d('2027-01-10') }, { startedAt: d('2027-01-20'), endedAt: null }])
+    prisma.$queryRaw.mockResolvedValue([sale(100, '2027-01-04'), sale(100, '2027-01-06'), sale(100, '2027-01-12'), sale(100, '2027-01-25'), sale(100, '2027-01-12', null, null)])
+    const r = await service.report('2027-01', ctx)
+    expect(r).toMatchObject({ enabled: true, since: d('2027-01-20'), unnamed: [], totals: { orders: 2, sales: 200, commission: 1 } })
     expect(prisma.$queryRaw.mock.calls[0].slice(1, 3)).toEqual([new Date('2027-01-01T03:00:00Z'), new Date('2027-02-01T03:00:00Z')])
     await expect(service.report('janeiro', ctx)).rejects.toThrow('mês')
+  })
+
+  it('ligar abre um periodo so; desligar fecha o aberto', async () => {
+    const off = build(false)
+    await off.service.setEnabled(true, ctx)
+    expect(off.prisma.pickerCommissionPeriod.create).toHaveBeenCalledWith({ data: ctx })
+    const on = build(true)
+    await on.service.setEnabled(true, ctx)
+    expect(on.prisma.pickerCommissionPeriod.create).not.toHaveBeenCalled()
+    await on.service.setEnabled(false, ctx)
+    expect(on.prisma.pickerCommissionPeriod.updateMany).toHaveBeenCalledWith({ where: { ...ctx, endedAt: null }, data: { endedAt: expect.any(Date) } })
   })
 })

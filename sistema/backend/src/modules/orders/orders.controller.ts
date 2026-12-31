@@ -427,6 +427,12 @@ export class AdminOrdersController {
     return this.ordersService.addOrderEvent(id, dto, getTenantContext(req), this.actorFromRequest(req))
   }
 
+  @Get(':id/pdv-receipt')
+  @ApiOperation({ summary: 'Cupom valendo no caixa agora?', description: 'Consulta o PDV ao vivo. Usado antes de cancelar.' })
+  async pdvReceipt(@Param('id') id: string, @Req() req: TenantContextRequest) {
+    return this.ordersService.pdvReceipt(id, getTenantContext(req))
+  }
+
   @Post(':id/receipt-review')
   @ApiOperation({ summary: 'Marcar a diferenca do cupom como conferida', description: 'reviewed=false desfaz. Se os valores mudarem depois, o aviso volta sozinho.' })
   async reviewReceipt(@Param('id') id: string, @Body() dto: { reviewed?: boolean }, @Req() req: TenantContextRequest) {

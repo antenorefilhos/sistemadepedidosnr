@@ -612,6 +612,38 @@ export class OrderOrchestrationService {
     return { orderId, retried: true, success, reason: success ? undefined : last?.action }
   }
 
+  /**
+   * O pedido ja tem cupom valendo no caixa? Consultado ao abrir o cancelamento
+   * (30/12/2026): o 102276 foi faturado no PDV sem ter saido da separacao no
+   * app, e foi cancelado aqui 44 min depois com o cupom valendo la.
+   */
+  async pdvReceipt(context: Partial<TenantContext> | undefined, orderId: string) {
+    const order = await this.prisma.order.findFirst({ where: { id: orderId, ...tenantStoreWhere(context) }, select: { erpDav: true } })
+    if (!order) throw new NotFoundException('Pedido nao encontrado.')
+    if (!order.erpDav) return { state: 'NONE' as const }
+    if (!(await this.integrationModules.isEnabled('antenorapi'))) return { state: 'UNKNOWN' as const }
+    let timer: NodeJS.Timeout | undefined
+    try {
+      const status = await Promise.race([
+        this.antenorApi.getOrderStatus(await this.resolveExternalOrderNumber(orderId)),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('tempo esgotado')), 8000) }),
+      ])
+      const sale = status?.faturamento
+      if (!sale || status.cancelamento || status.statusGeral === 'CANCELADO_NA_RETAGUARDA') return { state: 'NONE' as const }
+      return {
+        state: 'VALID' as const,
+        number: sale.numeroCupom ?? null,
+        value: sale.valorCupom ?? null,
+        cashier: sale.caixaPDV ?? null,
+        payment: (sale.meiosDePagamento || []).map((m) => m.descricaoModalidade).filter(Boolean).join(' + ') || null,
+      }
+    } catch {
+      return { state: 'UNKNOWN' as const }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   async retryOrderSync(orderId: string) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { erpDav: true, status: true } })
     if (!order) return { orderId, retried: false, reason: 'Pedido nao encontrado.' }

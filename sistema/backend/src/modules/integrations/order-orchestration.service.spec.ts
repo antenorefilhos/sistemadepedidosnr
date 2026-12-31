@@ -930,4 +930,31 @@ describe('OrderOrchestrationService', () => {
     })
   })
 
+
+  describe('pdvReceipt: ha cupom valendo antes de cancelar?', () => {
+    const faturamento = { faturadoEm: 'x', numeroCupom: 216646, valorCupom: 139.8, caixaPDV: 2, meiosDePagamento: [{ descricaoModalidade: 'Cartão de Crédito' }] }
+    const setup = (status: unknown, erpDav: string | null = '102276') => {
+      mockPrismaService.order.findFirst.mockResolvedValueOnce({ erpDav })
+      mockIntegrationModulesService.isEnabled.mockResolvedValueOnce(true)
+      mockAntenorApiService.getOrderStatus.mockReset().mockImplementation(async () => { if (status instanceof Error) throw status; return status })
+    }
+    afterEach(() => mockIntegrationModulesService.isEnabled.mockReset().mockImplementation(async (key: string) => key !== 'antenorapi'))
+
+    it('cupom valendo devolve numero, valor, caixa e pagamento', async () => {
+      setup({ statusGeral: 'FATURADO_NO_PDV', faturamento })
+      expect(await service.pdvReceipt(undefined, 'o1')).toEqual({ state: 'VALID', number: 216646, value: 139.8, cashier: 2, payment: 'Cartão de Crédito' })
+    })
+
+    it('sem faturamento, ou com o cupom ja cancelado, nao ha venda valendo', async () => {
+      setup({ statusGeral: 'AGUARDANDO_PDV' })
+      expect(await service.pdvReceipt(undefined, 'o1')).toEqual({ state: 'NONE' })
+      setup({ statusGeral: 'FATURADO_NO_PDV', faturamento, cancelamento: { canceladoEm: 'y' } })
+      expect(await service.pdvReceipt(undefined, 'o1')).toEqual({ state: 'NONE' })
+    })
+
+    it('ERP fora diz que nao sabe, em vez de dizer que nao ha cupom', async () => {
+      setup(new Error('rede'))
+      expect(await service.pdvReceipt(undefined, 'o1')).toEqual({ state: 'UNKNOWN' })
+    })
+  })
 })

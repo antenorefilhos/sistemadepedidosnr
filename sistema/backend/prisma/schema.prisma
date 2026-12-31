@@ -911,17 +911,17 @@ model PickerCommissionRate {
   @@map("picker_commission_rates")
 }
 
-model PickerCommissionSettings {
-  id             String   @id @default(cuid())
-  tenantId       String   @default("tenant_default")
-  storeId        String   @default("store_default")
-  /// Desligada: a tela mostra previa e o ERP fica com 0%.
-  enabled        Boolean  @default(false)
-  startsAt       DateTime @default("2027-01-01T03:00:00.000Z")
-  updatedAt      DateTime @updatedAt
+/// Periodos em que a comissao esteve ligada. So conta venda dentro de um deles;
+/// sem periodo aberto, esta desligada e o ERP fica com 0%.
+model PickerCommissionPeriod {
+  id        String    @id @default(cuid())
+  tenantId  String    @default("tenant_default")
+  storeId   String    @default("store_default")
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
 
-  @@unique([tenantId, storeId])
-  @@map("picker_commission_settings")
+  @@index([tenantId, storeId, startedAt])
+  @@map("picker_commission_periods")
 }
 
 model PickingTaskItem {

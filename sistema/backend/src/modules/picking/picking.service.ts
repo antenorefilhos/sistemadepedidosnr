@@ -155,6 +155,11 @@ export class PickingService {
       if (pendingItems.length > 0) {
         throw new BadRequestException('Ainda existem itens pendentes de separacao.')
       }
+      // O app ja pergunta; isto barra o celular com a versao antiga aberta, que
+      // deixaria o pedido fora da comissao. Sem nome ativo no cadastro, nao exige.
+      if (!task.pickerName && (await this.prisma.pickerPerson.count({ where: { ...tenantStoreWhere(context), active: true } })) > 0) {
+        throw new BadRequestException('Falta informar quem separou. Feche e abra o app de novo, escolha o nome e envie ao caixa.')
+      }
       await this.settleSuggestionsBeforeCashier(order.id, actor)
       // 29/09/2026: antes pulava CONFERENCE_PENDING/PACKING -- etapas que o
       // fluxo real nao usa (o separador envia direto ao caixa). A tarefa ficava

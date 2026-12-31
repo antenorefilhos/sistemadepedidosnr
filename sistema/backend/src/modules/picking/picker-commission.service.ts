@@ -6,7 +6,7 @@ import { DEFAULT_STORE_ID, DEFAULT_TENANT_ID } from '../../common/tenant/tenant.
 import { TenantContext, tenantStoreWhere } from '../../common/tenant/tenant-context'
 import { AntenorApiService } from '../integrations/antenor-api.service'
 import { IntegrationModulesService } from '../integrations/integration-modules.service'
-import { commissionReport, percentAt, Sale } from './picker-commission'
+import { commissionReport, isOnAt, percentAt, Sale } from './picker-commission'
 
 type Context = Partial<Pick<TenantContext, 'tenantId' | 'storeId'>>
 
@@ -31,27 +31,27 @@ export class PickerCommissionService {
     const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month)
     if (!match) throw new BadRequestException('Informe o mês (AAAA-MM).')
     const [year, number] = [Number(match[1]), Number(match[2])]
-    const settings = await this.settings(context)
-    const monthFrom = monthStart(year, number)
-    const from = monthFrom > settings.startsAt ? monthFrom : settings.startsAt
+    const from = monthStart(year, number)
     const to = monthStart(year, number + 1)
     const scope = tenantStoreWhere(context)
-    const [people, rates, sales] = await Promise.all([
+    const [people, rates, periods, sales] = await Promise.all([
       this.prisma.pickerPerson.findMany({ where: scope, select: { id: true, name: true, active: true, erpCode: true, erpPercent: true } }),
       this.rates(context),
-      from < to ? this.sales(from, to, context) : Promise.resolve([] as Sale[]),
+      this.periods(context),
+      this.sales(from, to, context),
     ])
-    const report = commissionReport({ sales, rates, people, now: new Date() })
+    const open = periods.find((p) => !p.endedAt)
+    const report = commissionReport({ sales: sales.filter((s) => isOnAt(periods, s.at)), rates, people, now: new Date() })
     const byId = new Map(people.map((p) => [p.id, p]))
     return {
       month,
-      enabled: settings.enabled,
-      startsAt: settings.startsAt,
+      enabled: Boolean(open),
+      since: open?.startedAt ?? null,
       defaultPercent: percentAt(rates, null, new Date()),
       ...report,
       people: report.people.map((row) => {
         const person = byId.get(row.personId)
-        const target = settings.enabled ? row.percent : 0
+        const target = open ? row.percent : 0
         return { ...row, erpCode: person?.erpCode ?? null, erpPending: Boolean(person?.erpCode && Number(person.erpPercent) !== target) }
       }),
     }
@@ -94,7 +94,8 @@ export class PickerCommissionService {
 
   async setEnabled(enabled: boolean, context: Context) {
     const owner = { tenantId: context.tenantId || DEFAULT_TENANT_ID, storeId: context.storeId || DEFAULT_STORE_ID }
-    await this.prisma.pickerCommissionSettings.upsert({ where: { tenantId_storeId: owner }, create: { ...owner, enabled }, update: { enabled } })
+    if (!enabled) await this.prisma.pickerCommissionPeriod.updateMany({ where: { ...owner, endedAt: null }, data: { endedAt: new Date() } })
+    else if (!(await this.periods(context)).some((p) => !p.endedAt)) await this.prisma.pickerCommissionPeriod.create({ data: owner })
     await this.syncErp()
   }
 
@@ -109,8 +110,7 @@ export class PickerCommissionService {
     try {
       const people = await this.prisma.pickerPerson.findMany({ where: { erpCode: { not: null } }, select: { id: true, tenantId: true, storeId: true, erpCode: true, erpPercent: true } })
       for (const p of people) {
-        const settings = await this.settings(p)
-        const target = settings.enabled ? percentAt(await this.rates(p), p.id, new Date()) : 0
+        const target = isOnAt(await this.periods(p), new Date()) ? percentAt(await this.rates(p), p.id, new Date()) : 0
         if (Number(p.erpPercent) === target) continue
         await this.antenorApi.setSellerCommission(p.erpCode!, target)
         await this.prisma.pickerPerson.update({ where: { id: p.id }, data: { erpPercent: target } })
@@ -122,9 +122,8 @@ export class PickerCommissionService {
     }
   }
 
-  private async settings(context: Context) {
-    const row = await this.prisma.pickerCommissionSettings.findFirst({ where: tenantStoreWhere(context) })
-    return { enabled: row?.enabled ?? false, startsAt: row?.startsAt ?? monthStart(2027, 1) }
+  private periods(context: Context) {
+    return this.prisma.pickerCommissionPeriod.findMany({ where: tenantStoreWhere(context), select: { startedAt: true, endedAt: true } })
   }
 
   private async rates(context: Context) {

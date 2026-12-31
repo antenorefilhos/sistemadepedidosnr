@@ -7,7 +7,7 @@ import { OrderAttention, OrderReceipt, OrderStages } from '../../components/Orde
 import { WorkspaceDialog } from '../../components/WorkspaceDialog'
 import { adjustmentBreakdown, isWeighed, itemChange, signedBrl, type ChangeKind } from '../../utils/orderAdjustment'
 import { duration, medianReady, timeSummary } from '../../utils/orderTimes'
-import { fraudAPI, getApiErrorMessage, ordersAPI, pickerPeopleAPI, resolveApiUrl, type AdminOrder, type AdminOrderItem, type AdminOrderSummary, type PickerPerson } from '../../services/api'
+import { fraudAPI, getApiErrorMessage, ordersAPI, pickerPeopleAPI, resolveApiUrl, type AdminOrder, type AdminOrderItem, type AdminOrderSummary, type PdvReceipt, type PickerPerson } from '../../services/api'
 
 // Sob demanda: Produtos ja importa o OrderDetail daqui.
 const ProductEditor = lazy(() => import('./ProductsSection').then((m) => ({ default: m.ProductEditor })))
@@ -415,6 +415,19 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
   const [copied, setCopied] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
+  // Pergunta ao caixa, e nao ao status: o PDV pode faturar um pedido que ainda consta em separacao aqui.
+  const [pdvReceipt, setPdvReceipt] = useState<PdvReceipt | null>(null)
+  useEffect(() => {
+    if (!cancelOpen) return
+    let stale = false
+    setPdvReceipt(null)
+    ordersAPI.pdvReceipt(orderId)
+      .then((res) => !stale && setPdvReceipt(res.data))
+      .catch(() => !stale && setPdvReceipt({ state: 'UNKNOWN' }))
+    return () => {
+      stale = true
+    }
+  }, [cancelOpen, orderId])
   const [fixStatus, setFixStatus] = useState('')
   const [productOpen, setProductOpen] = useState<string | null>(null)
   const [allItems, setAllItems] = useState(false)
@@ -797,12 +810,23 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/30 p-0 sm:items-center sm:p-4">
           <div className="w-full max-w-md rounded-t-2xl bg-white p-5 sm:rounded-2xl">
             <h3 className="text-base font-semibold text-gray-900">Cancelar pedido #{code(order.id)}?</h3>
-            <p className="mt-1 text-sm text-gray-500">O pedido é cancelado também no ERP, e o estoque e o horário reservados são liberados.</p>
-            {PAST_CHECKOUT.includes(order.status) && (
-              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                Este pedido já passou pelo caixa. Cancelar aqui não estorna a venda no PDV: o estorno tem que ser feito no caixa.
-              </p>
-            )}
+            {pdvReceipt?.state !== 'VALID' && <p className="mt-1 text-sm text-gray-500">O pedido é cancelado também no Solidcon, e o estoque e o horário reservados são liberados.</p>}
+            <div aria-live="polite">
+              {!pdvReceipt && <p className="mt-3 text-sm text-gray-500">Consultando o caixa…</p>}
+              {pdvReceipt?.state === 'VALID' && (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  <p className="font-medium">Este pedido já passou no caixa{pdvReceipt.cashier ? ` ${pdvReceipt.cashier}` : ''}.</p>
+                  <p className="mt-1">
+                    {pdvReceipt.number ? `Cupom ${pdvReceipt.number}` : 'Há um cupom'}{pdvReceipt.value != null && `, ${brl(pdvReceipt.value)}`}{pdvReceipt.payment && `, ${pdvReceipt.payment}`}. Cancele o cupom e devolva o pagamento no caixa. Cancelar aqui não desfaz a venda.
+                  </p>
+                </div>
+              )}
+              {pdvReceipt?.state === 'UNKNOWN' && (
+                <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  {PAST_CHECKOUT.includes(order.status) ? 'Este pedido já passou no caixa. Cancelar aqui não desfaz a venda: cancele o cupom e devolva o pagamento no caixa.' : 'Não foi possível consultar o caixa. Confirme com o caixa se este pedido já foi passado antes de cancelar.'}
+                </p>
+              )}
+            </div>
             <label className="mt-4 block text-xs text-gray-500">
               Motivo (obrigatório)
               <textarea
@@ -818,7 +842,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
               <button type="button" onClick={() => setCancelOpen(false)} className="rounded-xl px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Voltar</button>
               <button
                 type="button"
-                disabled={busy || cancelReason.trim().length < 3}
+                disabled={busy || !pdvReceipt || cancelReason.trim().length < 3}
                 onClick={async () => {
                   if (await run(() => ordersAPI.updateStatus(order.id, 'CANCELLED', cancelReason.trim()))) {
                     setCancelOpen(false)
@@ -827,7 +851,7 @@ export function OrderDetail({ orderId, onClose, onChanged }: { orderId: string; 
                 }}
                 className="rounded-xl bg-rose-700 px-4 py-2 text-sm text-white hover:bg-rose-800 disabled:opacity-40"
               >
-                {busy ? 'Cancelando…' : 'Cancelar pedido'}
+                {busy ? 'Cancelando…' : pdvReceipt?.state === 'VALID' ? 'Cancelar só no admin' : 'Cancelar pedido'}
               </button>
             </div>
           </div>

@@ -9,6 +9,11 @@ export type Person = { id: string; name: string; active: boolean }
 
 const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
 
+export type Period = { startedAt: Date; endedAt: Date | null }
+
+/** A comissao estava ligada naquela hora? */
+export const isOnAt = (periods: Period[], at: Date) => periods.some((p) => p.startedAt <= at && (!p.endedAt || at < p.endedAt))
+
 /** Percentual de partida, antes de qualquer mudanca. */
 export const INITIAL_PERCENT = 0.5
 

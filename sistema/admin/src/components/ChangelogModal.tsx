@@ -14,13 +14,23 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.36.0',
+    date: '30/12/2026',
+    title: 'Cancelar Confere o Caixa Antes',
+    highlights: [
+      { type: 'feat', description: 'Ao cancelar um pedido, o admin consulta o caixa na hora. Se já existe cupom, mostra o número, o valor e a forma de pagamento, e avisa que a venda precisa ser desfeita no caixa.' },
+      { type: 'feat', description: 'Pedido só vai para o caixa com o nome de quem separou. Se o app estiver aberto na versão antiga, ele pede para fechar e abrir de novo.' },
+      { type: 'feat', description: 'A comissão conta só os pedidos passados no caixa enquanto a chave está ligada. Nada anterior entra na conta.' },
+    ],
+  },
+  {
     version: '1.35.0',
     date: '30/12/2026',
     title: 'Comissão de Quem Separa',
     highlights: [
-      { type: 'feat', description: 'Em Separação, o quadro "Comissão" mostra, por mês, quanto cada pessoa separou e a comissão dela sobre o valor do cupom, sem frete. Conta a partir de 01/01/2027 e começa em 0,5%.' },
+      { type: 'feat', description: 'Em Separação, o quadro "Comissão" mostra, por mês, quanto cada pessoa separou e a comissão dela sobre o valor do cupom, sem frete. Começa em 0,5%.' },
       { type: 'feat', description: 'O percentual muda por pessoa ou para todos de uma vez. O que já passou no caixa mantém o percentual da época.' },
-      { type: 'feat', description: 'A comissão nasce desligada, mostrando só uma prévia. Ao ligar, o percentual também vai para o cadastro de vendedor no Solidcon.' },
+      { type: 'feat', description: 'A comissão nasce desligada. Ao ligar, o percentual também vai para o cadastro de vendedor no Solidcon.' },
       { type: 'feat', description: 'Pedido sem o nome de quem separou aparece à parte, para ninguém ficar sem a comissão.' },
     ],
   },

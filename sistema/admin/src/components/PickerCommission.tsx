@@ -3,7 +3,7 @@ import { AlertCircle, Check, ChevronDown, Pencil, X } from 'lucide-react'
 import { getApiErrorMessage, pickerCommissionAPI, type CommissionReport } from '../services/api'
 import { brl } from '../utils/orderAdjustment'
 
-const FIRST_MONTH = '2027-01'
+const FIRST_MONTH = '2026-12'
 const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 /** "0,5" ou "0.5" -> 0.5; vazio ou invalido -> null. */
 const parsePct = (text: string) => {
@@ -12,8 +12,7 @@ const parsePct = (text: string) => {
 }
 const thisMonth = () => {
   const now = new Date()
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  return month < FIRST_MONTH ? FIRST_MONTH : month
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 const day = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
@@ -56,8 +55,8 @@ export function PickerCommission({ peopleKey, onOpenOrder }: { peopleKey: string
   const toggle = () => {
     if (!data) return
     const text = data.enabled
-      ? 'Desligar a comissão? A tela volta a mostrar só uma prévia, e o percentual no Solidcon volta para 0%.'
-      : 'Ligar a comissão? O percentual de cada pessoa também vai para o cadastro de vendedor no Solidcon.'
+      ? 'Desligar a comissão? Os próximos pedidos deixam de contar, e o percentual no Solidcon volta para 0%. O que já contou continua aqui.'
+      : 'Ligar a comissão? Contam os pedidos passados no caixa a partir de agora. O percentual de cada pessoa também vai para o cadastro de vendedor no Solidcon.'
     if (window.confirm(text)) run(() => pickerCommissionAPI.setEnabled(!data.enabled))
   }
 
@@ -89,8 +88,7 @@ export function PickerCommission({ peopleKey, onOpenOrder }: { peopleKey: string
         </label>
       </div>
       <p className="mb-3 text-sm text-gray-600">
-        Percentual sobre o valor do cupom, sem o frete. Conta os pedidos passados no caixa a partir de 01/01/2027.
-        {!data.enabled && ' Enquanto estiver desligada, os valores são só uma prévia.'}
+        Percentual sobre o valor do cupom, sem o frete. {data.since ? `Conta os pedidos passados no caixa desde ${day(data.since)}.` : 'Nada está contando agora: a comissão vale a partir do momento em que você ligar.'}
       </p>
       {error && <p role="alert" className="mb-3 text-sm text-rose-700">{error}</p>}
       {pending.length > 0 && (

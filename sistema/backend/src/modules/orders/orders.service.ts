@@ -1001,6 +1001,10 @@ export class OrdersService {
    * "Conferido" na diferenca do cupom (30/12/2026): guarda os valores que a
    * pessoa viu, calculados aqui. `reviewed: false` desfaz.
    */
+  pdvReceipt(id: string, context: Partial<OrderTenantContext>) {
+    return this.orderOrchestrationService.pdvReceipt(context, id)
+  }
+
   async reviewReceipt(id: string, reviewed: boolean, context: Partial<OrderTenantContext>, actor?: OrderOmsActor) {
     const order = await this.findAdminOrder(id, context)
     if (!order.receipt) throw new BadRequestException('Este pedido ainda não tem cupom conferido.')

@@ -1076,6 +1076,8 @@ export const productsAPI = {
   },
 }
 
+export type PdvReceipt = { state: 'VALID' | 'NONE' | 'UNKNOWN'; number?: number | null; value?: number | null; cashier?: number | null; payment?: string | null }
+
 export const ordersAPI = {
   getAll: (params?: { status?: string; search?: string }) => api.get<AdminOrder[]>('/admin/orders', { params }),
   getOne: (id: string) => api.get<AdminOrder>(`/admin/orders/${id}`),
@@ -1085,6 +1087,8 @@ export const ordersAPI = {
       // Passa pela regra do servidor (status valido, cancelado nao reabre,
       // aviso ao cliente) e registra quem mudou. Antes gravava direto como evento.
       : api.post<AdminOrder>(`/admin/orders/${id}/status`, { status, ...(reason && { reason }) }),
+  /** Cupom valendo no caixa agora; consultado antes de cancelar. */
+  pdvReceipt: (id: string) => api.get<PdvReceipt>(`/admin/orders/${id}/pdv-receipt`),
   /** Lista enxuta para a tela de pedidos (so o que as linhas mostram). */
   listSummary: (params?: { productId?: string }) => api.get<AdminOrderSummary[]>('/admin/orders', { params: { view: 'summary', limit: 1000, ...params } }),
   update: (id: string, data: { paymentStatus?: string; paymentMethod?: string }) => api.put(`/orders/${id}`, data),
@@ -2142,7 +2146,8 @@ export const pickerPeopleAPI = {
 export interface CommissionReport {
   month: string
   enabled: boolean
-  startsAt: string
+  /** Desde quando esta ligada; nulo se desligada. */
+  since: string | null
   defaultPercent: number
   people: Array<{
     personId: string
