@@ -34,6 +34,15 @@ Caminhos fixos deste projeto (ver [AGENTS.md](../../../AGENTS.md)):
    o changelog de commits que já está em `versionamento.md`, sintetize o
    *significado*. Atualize também o campo `atualizado:` no frontmatter.
 
+   **Notificador:** confira se a sessão mexeu nele. Vale commit em
+   `Notificador/`, instalador novo, instalação em algum computador ou mudança
+   no servidor que altere o que ele mostra (`GET /picker/orders`,
+   `GET /integrations/solidcom/pending-invoice`). Se mexeu, atualize
+   `E:\_Biblioteca\Notas Obsidian\Antenor e Filhos\features\notificador.md`:
+   versão atual, tabela de computadores, histórico (mais recente no topo) e
+   `updated:`. A versão da nota tem que bater com `Notificador/package.json`.
+   Sem senha nem chave.
+
 4. **Crie o log da sessão** em
    `E:\_Biblioteca\Notas Obsidian\Antenor e Filhos\logs\YYYY-MM-DD-descricao-curta.md`
    (data de hoje, descrição em kebab-case de 2-4 palavras). Frontmatter

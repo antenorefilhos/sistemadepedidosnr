@@ -21,6 +21,10 @@ que fecha desce para o histórico com a data e o commit.
 
 ## Em aberto
 
+- [ ] **Notificador: aviso "Pronto para o caixa" com DAV e valor** (JON-291).
+      Preparado em 30/12/2026; o Jonathan pediu para implementar só depois das
+      festas. Regra e arquivos estão na issue.
+
 - [ ] **Entrar com Google e com Apple na loja.** (pedido em 24/12/2026, a
       partir de uma cliente que não conseguia recuperar a senha) **Google:
       publicado em 24/12** (`GoogleIdentityService`, `customerGoogleLogin`,
