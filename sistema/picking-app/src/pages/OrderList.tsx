@@ -231,7 +231,7 @@ function OrderCard({ order, onTap }: { order: Order; onTap: () => void }) {
             {hasPdvCode(order) ? (
               <span className="text-gray-900 font-semibold">DAV {getOrderPdvCode(order)}</span>
             ) : (
-              <span className="text-gray-500">#{getOrderPdvCode(order)} · sem DAV</span>
+              <span className="text-gray-500">#{getOrderPdvCode(order)}{order.erpDav || order.hasDav ? '' : ' · sem DAV'}</span>
             )}
           </p>
         </div>

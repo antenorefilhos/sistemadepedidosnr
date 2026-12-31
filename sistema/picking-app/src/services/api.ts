@@ -94,6 +94,8 @@ export interface Order {
   alertFrom?: string | null
   /** DAV do Solidcom -- e o numero que se digita no PDV pra puxar o pedido. */
   erpDav?: string | null
+  /** So na lista: o DAV existe, mas ainda nao pode ir ao PDV. */
+  hasDav?: boolean
   /** O ajuste da separação chegou ao ERP? TOO_LATE = o cupom saiu antes. */
   erpItemsSync?: 'PENDING' | 'SENT' | 'TOO_LATE' | null
   customer?: { id: string; name: string; cpf: string; whatsapp: string }

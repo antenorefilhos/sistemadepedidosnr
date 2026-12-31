@@ -428,6 +428,9 @@ export class AntenorApiService {
       quantidade: number
       cancelado?: boolean
       motivoCorte?: string
+      /** So nos itens incluidos na separacao. */
+      precoUnitario?: number
+      ean?: string
     }>,
     separador?: { codigo: number; nome: string },
   ): Promise<'updated' | 'already_invoiced'> {
@@ -441,6 +444,7 @@ export class AntenorApiService {
             quantidade: item.cancelado ? 0 : item.quantidade,
             cancelado: Boolean(item.cancelado),
             ...(item.motivoCorte ? { motivoCorte: item.motivoCorte } : {}),
+            ...(item.precoUnitario && item.ean ? { precoUnitario: item.precoUnitario, cdEAN: item.ean } : {}),
           })),
           // Vai no campo Vendedor do pedido (JON-290). Codigo recusado nao impede os itens.
           ...(separador ? { separador } : {}),

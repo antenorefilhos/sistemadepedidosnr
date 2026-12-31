@@ -64,6 +64,18 @@ const PAST_CASHIER_STATUSES = [
   'REFUNDED',
 ]
 
+const BEFORE_CASHIER = ['PENDING', 'CONFIRMED', 'PICKING_PENDING', 'PICKING', 'WAITING_CUSTOMER_SUBSTITUTION', 'CONFERENCE_PENDING', 'PACKING']
+
+/**
+ * A lista do app e do Notificador nao entrega o DAV antes do envio ao caixa
+ * (30/12/2026): o aviso no computador do PDV mostrava o numero, o caixa abria
+ * o pedido cedo e cobrava a copia sem os cortes e pesos. `hasDav` diz que ele
+ * existe. (O faturamento do Notificador usa outra rota, que segue com o DAV.)
+ */
+export function hideDavBeforeCashier(order: { erpDav: string | null; status: string }) {
+  return { hasDav: Boolean(order.erpDav), erpDav: BEFORE_CASHIER.includes(order.status) ? null : order.erpDav }
+}
+
 @Injectable()
 export class PickingService {
   constructor(
@@ -123,6 +135,7 @@ export class PickingService {
 
     return orders.map(order => ({
       ...order,
+      ...hideDavBeforeCashier(order),
       ...(['PENDING', 'CONFIRMED', 'PICKING_PENDING'].includes(order.status)
         ? { alertFrom: pickingAlertFrom(config, order), alertQuiet }
         : {}),

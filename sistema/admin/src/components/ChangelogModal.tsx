@@ -14,6 +14,15 @@ export interface ChangelogRelease {
 
 export const ADMIN_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.37.0',
+    date: '30/12/2026',
+    title: 'DAV Só Depois de Enviar ao Caixa',
+    highlights: [
+      { type: 'fix', description: 'No app de separação, e no aviso do computador do caixa, o número do DAV só aparece depois que a separação foi enviada ao caixa. Quem abria antes no PDV cobrava o pedido original.' },
+      { type: 'feat', description: 'Junto com o DAV, o app mostra grande o valor que o PDV deve exibir, para conferir antes de cobrar.' },
+    ],
+  },
+  {
     version: '1.36.0',
     date: '30/12/2026',
     title: 'Cancelar Confere o Caixa Antes',

@@ -1242,6 +1242,10 @@ Tempo do pedido (`admin/src/utils/orderTimes.ts`): a hora do cupom vem do PDV e 
 
 **Cancelar consulta o caixa (30/12/2026):** o PDV pode faturar um pedido que ainda está em separação aqui, então o status não diz se há cupom. O DAV 102276 passou no caixa às 18:14, nunca foi enviado ao caixa pelo app e foi cancelado no admin às 18:58, com o cupom valendo no ERP. A janela de cancelamento chama `GET /admin/orders/:id/pdv-receipt` (`pdvReceipt`, ao vivo) e mostra o cupom; sem resposta, diz que não conseguiu consultar.
 
+## Armadilha: o PDV cobra a cópia do DAV de quando foi aberto (30/12/2026)
+
+Se o caixa abre o DAV antes de o ajuste da separação chegar (`PUT /itens`), cobra o pedido original e, ao fechar, regrava os itens por cima do ajuste. O PUT responde certo e o `valorPedido` fica certo: só o cupom mostra o erro. Segundo a consulta do ORQ-API, 13 de 117 pedidos desde 01/11, quatro seguidos em 30/12 (102292 a 102295). Por isso o app de separação só mostra o DAV depois do envio com `erpItemsSync` diferente de `PENDING` (`hasPdvCode`, `picking-app/src/utils/orderCode.ts`), com o valor que o PDV deve exibir. A lista `GET /picker/orders` nem manda o DAV antes do envio (`hideDavBeforeCashier`), o que cobre o Notificador já instalado. O admin ainda mostra. Item incluído na separação vai com preço e EAN, senão a API leva de 9 a 15 s.
+
 ## Quem separou o pedido (30/12/2026)
 
 A equipe usa **uma conta só** no app de separação ("Separador 01"), então `picking_tasks.assignedToId` não diz quem separou. A pessoa vem de `picker_people` (cadastro em Separação > Quem separa: incluir, renomear, ocultar, apagar), escolhida no app antes de começar, e fica em `picking_tasks.pickerPersonId/pickerName`. O **nome é cópia de propósito**: apagar ou renomear a pessoa não muda pedido antigo. Regras: abrir o pedido continua sem gravar nada; sem nenhum nome ativo o app não pergunta; com nome ativo, o servidor recusa o envio ao caixa sem quem separou (`sendToCashier`); depois do caixa só o admin corrige o nome. O histórico usa o nome da pessoa nos registros do app (`pickerNames`, `order-insights.ts`).

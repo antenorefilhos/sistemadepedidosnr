@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
 import { PrismaService } from '../../common/prisma.service'
-import { PickingService } from './picking.service'
+import { hideDavBeforeCashier, PickingService } from './picking.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { PickedItemsSyncService } from '../integrations/picked-items-sync.service'
 import { IntegrationModulesService } from '../integrations/integration-modules.service'
@@ -447,6 +447,17 @@ describe('PickingService', () => {
         ),
       ).resolves.toBeDefined()
     })
+  })
+})
+
+describe('lista do app e do Notificador: DAV so depois do envio ao caixa (30/12/2026)', () => {
+  it.each(['CONFIRMED', 'PICKING', 'WAITING_CUSTOMER_SUBSTITUTION'])('%s esconde o numero e diz que ele existe', (status) => {
+    expect(hideDavBeforeCashier({ erpDav: '102295', status })).toEqual({ hasDav: true, erpDav: null })
+  })
+
+  it('no caixa e depois, o numero vai', () => {
+    expect(hideDavBeforeCashier({ erpDav: '102295', status: 'READY_FOR_CHECKOUT' }).erpDav).toBe('102295')
+    expect(hideDavBeforeCashier({ erpDav: null, status: 'CONFIRMED' })).toEqual({ hasDav: false, erpDav: null })
   })
 })
 

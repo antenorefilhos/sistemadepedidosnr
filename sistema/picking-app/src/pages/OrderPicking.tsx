@@ -1059,10 +1059,19 @@ export default function OrderPicking({ orderId, onBack }: { orderId: string; onB
                 <div className="flex h-11 items-center justify-center gap-2 rounded-xl border border-green-200 bg-green-50 text-sm font-semibold text-green-700">
                   <Check size={16} /> {PAST_CASHIER_LABEL[order.status]}
                 </div>
+                {order.status === 'READY_FOR_CHECKOUT' && hasPdvCode(order) && order.erpItemsSync !== 'TOO_LATE' && (
+                  <div role="status" className="rounded-xl border border-green-300 bg-green-50 px-3 py-2.5 text-green-900">
+                    <div className="flex items-end justify-between gap-3">
+                      <p className="text-sm">DAV<span className="block text-2xl font-bold leading-tight tabular-nums">{getOrderPdvCode(order)}</span></p>
+                      <p className="text-right text-sm">O PDV deve mostrar<span className="block text-2xl font-bold leading-tight tabular-nums">{brl(Number(order.total) - Number(order.delivery || 0))}</span></p>
+                    </div>
+                    <p className="mt-1.5 text-sm">Veio valor diferente? Não cobre: compare item por item com esta tela.{Number(order.delivery) > 0 && ` O frete de ${brl(Number(order.delivery))} fica fora do cupom.`}</p>
+                  </div>
+                )}
                 {waitingErp && (
                   <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
                     <p className="font-semibold">Espere para passar no caixa</p>
-                    <p>Os pesos e as faltas ainda não chegaram ao PDV. Estamos tentando de novo a cada minuto. Com pressa? Confira item por item com esta tela.</p>
+                    <p>Os pesos e as faltas ainda não chegaram ao PDV. O número do DAV aparece aqui assim que chegarem; o sistema tenta a cada minuto. Se demorar, peça o DAV a quem está no admin e confira item por item.</p>
                   </div>
                 )}
                 {order.erpItemsSync === 'TOO_LATE' && ['READY_FOR_CHECKOUT', 'READY_FOR_DELIVERY', 'READY_FOR_PICKUP'].includes(order.status) && (

@@ -5,6 +5,12 @@ const item = (erpProductId: number | null, status: string, fulfilledQuantity: nu
 })
 
 describe('erpItemsPayload', () => {
+  it('item incluido na separacao leva preco e EAN; o do cliente, nao', () => {
+    const extra = { unitPrice: 9.95, product: { erpProductId: 20, ean: '789' } }
+    expect(erpItemsPayload([item(20, 'PICKED', 1, { ...extra, addedByPicker: true })])[0]).toMatchObject({ precoUnitario: 9.95, ean: '789' })
+    expect(erpItemsPayload([item(20, 'PICKED', 1, extra)])[0]).not.toHaveProperty('precoUnitario')
+  })
+
   it('peso real, item em falta e trocado cancelados, linhas do mesmo produto somadas', () => {
     expect(erpItemsPayload([
       item(4842, 'PICKED', 1.05),

@@ -18,7 +18,9 @@ type PickedItem = {
   quantity: number
   fulfilledQuantity: unknown
   cutReason: string | null
-  product: { erpProductId: number | null } | null
+  addedByPicker?: boolean
+  unitPrice?: number
+  product: { erpProductId: number | null; ean?: string | null } | null
 }
 
 /**
@@ -28,7 +30,7 @@ type PickedItem = {
  * e sem o cancelamento.
  */
 export function erpItemsPayload(items: PickedItem[]) {
-  const byProduct = new Map<number, { quantidade: number; ativo: boolean; motivo?: string }>()
+  const byProduct = new Map<number, { quantidade: number; ativo: boolean; motivo?: string; novo?: { precoUnitario: number; ean: string } }>()
   for (const item of items) {
     const id = item.product?.erpProductId
     if (id == null) continue
@@ -38,6 +40,8 @@ export function erpItemsPayload(items: PickedItem[]) {
     } else {
       line.quantidade += Number(item.fulfilledQuantity ?? item.quantity)
       line.ativo = true
+      // Sem preco e EAN, a API consulta o catalogo inteiro (9 a 15 s) e o caixa abre o DAV antes.
+      if (item.addedByPicker && item.unitPrice && item.product?.ean) line.novo = { precoUnitario: Number(item.unitPrice.toFixed(2)), ean: item.product.ean }
     }
     byProduct.set(id, line)
   }
@@ -46,6 +50,7 @@ export function erpItemsPayload(items: PickedItem[]) {
     quantidade: Number(line.quantidade.toFixed(3)),
     cancelado: !line.ativo,
     motivoCorte: line.ativo ? undefined : line.motivo,
+    ...(line.novo || {}),
   }))
 }
 
@@ -82,7 +87,7 @@ export class PickedItemsSyncService {
           erpDav: true,
           erpItemsSync: true,
           erpItemsSyncTries: true,
-          items: { select: { status: true, quantity: true, fulfilledQuantity: true, cutReason: true, product: { select: { erpProductId: true } } } },
+          items: { select: { status: true, quantity: true, fulfilledQuantity: true, cutReason: true, addedByPicker: true, unitPrice: true, product: { select: { erpProductId: true, ean: true } } } },
         },
       })
       // Sem DAV ainda: o OrderSyncRetryScheduler cria o pedido la e a fila volta aqui.
