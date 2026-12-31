@@ -21,6 +21,9 @@ Toda alteração de código exige rebuild: `docker compose up -d --build <servi�
 Electron cliente pra Windows — roda na máquina local do separador, sem
 Dockerfile, sem build/deploy na VPS, só consome `https://api.antenorefilhos.com.br`
 via HTTPS com uma conta `role=picker`. Ver `Notificador/README.md`.
+Versão atual, onde está instalado e histórico: vault, `features/notificador.md`.
+**Todo rebuild, ou mudança no servidor que altere o que ele mostra, atualiza essa
+nota na mesma entrega** (pedido do Jonathan, 30/12/2026).
 
 ## Regras de trabalho
 
